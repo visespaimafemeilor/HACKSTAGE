@@ -5,6 +5,10 @@
 //           Authorization: Bearer <JWT-ul utilizatorului anonim>
 // response: Profile {"id", "display_name", "age_group", "festival_id", "artists", "is_ghost", + câmpurile din about}
 // erori   : 400 INVALID_TICKET | TICKET_USED | BAD_INPUT, 401 UNAUTHENTICATED, 403 FORBIDDEN
+//
+// reintrare: {"ticket": "QU1....", "resume": true}  (fără nume / artiști)
+//   → {"profile_id": "<uuid>"} dacă biletul are deja cont (profilul trece pe sesiunea curentă),
+//     {"profile_id": null} dacă biletul e nou (clientul continuă cu onboarding-ul)
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { apiError, corsHeaders, json } from '../_shared/http.ts'
@@ -42,12 +46,31 @@ Deno.serve(async (req) => {
   if (userErr || !userData.user) return apiError('UNAUTHENTICATED', 'Sesiune invalidă.', 401)
 
   // 2) corpul cererii
-  let body: { ticket?: unknown; displayName?: unknown; artists?: unknown; about?: unknown }
+  let body: { ticket?: unknown; displayName?: unknown; artists?: unknown; about?: unknown; resume?: unknown }
   try {
     body = await req.json()
   } catch {
     return apiError('BAD_INPUT', 'Corpul cererii nu e JSON valid.')
   }
+  // reintrare: doar biletul, fără răspunsurile de la onboarding
+  if (body.resume === true) {
+    if (typeof body.ticket !== 'string') return apiError('BAD_INPUT', 'Trimite ticket.')
+    const ticket = await verifyTicket(body.ticket, TICKET_SECRET)
+    if (!ticket) return apiError('INVALID_TICKET', 'Biletul nu e valid.')
+    const { data, error } = await admin.rpc('resume_ticket', {
+      p_user: userData.user.id,
+      p_tid: ticket.tid,
+      p_festival: ticket.f,
+    })
+    if (error) {
+      const code = error.message
+      if (code in STATUS) return apiError(code, error.details || code, STATUS[code])
+      console.error('resume_ticket a eșuat', error)
+      return apiError('INTERNAL', 'Ceva n-a mers. Încearcă din nou.', 500)
+    }
+    return json({ profile_id: data ?? null })
+  }
+
   if (typeof body.ticket !== 'string' || typeof body.displayName !== 'string' || !Array.isArray(body.artists)) {
     return apiError('BAD_INPUT', 'Trimite ticket, displayName și artists.')
   }

@@ -20,7 +20,7 @@ import { AVATAR_MAX_BYTES, AVATAR_TYPE, blobToDataUrl } from './avatarImage'
 import { computeAgeGroup, hmacHex, parseTicket } from './ticket'
 import { aboutFromPatch, aboutOf, aboutPatchError, cleanAbout } from './aboutMe'
 
-export type UserApi = Pick<Api, 'getSession' | 'claimTicket' | 'updateProfile' | 'setAvatar' | 'removeAvatar' | 'signOut'>
+export type UserApi = Pick<Api, 'getSession' | 'claimTicket' | 'resumeTicket' | 'updateProfile' | 'setAvatar' | 'removeAvatar' | 'signOut'>
 
 /** Doar pentru mock. Secretul real (TICKET_SECRET) stă exclusiv în Edge Function. */
 const DEV_TICKET_SECRET = 'queueup-dev-secret'
@@ -115,6 +115,21 @@ export const userMock: UserApi = {
     save(CLAIMS_KEY, claims)
     save(SESSION_KEY, parsed.payload.tid)
     return profile
+  },
+
+  // Oglinda claim-ticket cu { resume: true }: doar biletele care au deja profil.
+  async resumeTicket(ticket: string) {
+    await delay()
+    const parsed = parseTicket(ticket ?? '')
+    if (!parsed) throw new ApiError('INVALID_TICKET', 'Biletul nu are formatul corect.')
+    const expected = await hmacHex(DEV_TICKET_SECRET, parsed.payloadB64)
+    if (expected !== parsed.signature) throw new ApiError('INVALID_TICKET', 'Semnătura biletului nu e validă.')
+    if (!(festivals as Festival[]).some((f) => f.id === parsed.payload.f)) throw new ApiError('INVALID_TICKET', 'Festival necunoscut.')
+
+    const existing = load<Record<string, Profile>>(CLAIMS_KEY, {})[parsed.payload.tid]
+    if (!existing) return null
+    save(SESSION_KEY, parsed.payload.tid)
+    return existing
   },
 
   async updateProfile(patch: ProfilePatch) {

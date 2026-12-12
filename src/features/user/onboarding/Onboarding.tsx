@@ -53,11 +53,34 @@ export function Onboarding() {
   // română bifată din start: aproape toți o vorbesc, dar se poate scoate
   const [about, setAbout] = useState<ProfileAbout>({ ...EMPTY_ABOUT, languages: ['ro'] })
   const [submitting, setSubmitting] = useState(false)
+  const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const back = () => {
     setError(null)
     setStep(STEPS[Math.max(0, STEPS.indexOf(step) - 1)])
+  }
+
+  // Biletul are deja cont (alt telefon, browser șters)? Intri direct, fără întrebări.
+  async function enterWithTicket(t: ParsedTicket) {
+    if (checking) return
+    setError(null)
+    setChecking(true)
+    try {
+      const existing = await api.resumeTicket(t.raw)
+      if (existing) {
+        setProfile(existing)
+        navigate('/me', { replace: true })
+        return
+      }
+      setTicket(t)
+      setStep('name')
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : ''
+      setError(ERROR_TEXT[code] ?? (e instanceof Error ? e.message : 'Ceva n-a mers. Încearcă din nou.'))
+    } finally {
+      setChecking(false)
+    }
   }
 
   async function finish() {
@@ -114,14 +137,7 @@ export function Onboarding() {
       <main className="flex flex-1 flex-col">
 
       {step === 'ticket' && (
-        <TicketStep
-          error={error}
-          onTicket={(t) => {
-            setError(null)
-            setTicket(t)
-            setStep('name')
-          }}
-        />
+        <TicketStep error={error} checking={checking} onTicket={enterWithTicket} />
       )}
 
       {step === 'name' && ticket && (
@@ -213,7 +229,15 @@ export function Onboarding() {
   )
 }
 
-function TicketStep({ onTicket, error }: { onTicket: (t: ParsedTicket) => void; error: string | null }) {
+function TicketStep({
+  onTicket,
+  error,
+  checking,
+}: {
+  onTicket: (t: ParsedTicket) => void
+  error: string | null
+  checking: boolean
+}) {
   const [mode, setMode] = useState<'choose' | 'scan' | 'paste' | 'demo'>('choose')
   const [pasted, setPasted] = useState('')
   const [localError, setLocalError] = useState<string | null>(null)
@@ -258,9 +282,15 @@ function TicketStep({ onTicket, error }: { onTicket: (t: ParsedTicket) => void; 
         Codul QR de pe bilet ne spune la ce festival ești și în ce grupă de vârstă (14–15, 16–17 sau 18+). Grupa nu se
         mai poate schimba după aceea.
       </p>
+      <p className="mt-2 text-sm text-muted">Ai mai intrat cu biletul ăsta? Te recunoaștem și intri direct în cont.</p>
 
       <div className="mt-8 flex flex-col gap-3">
         <ErrorText>{localError ?? error}</ErrorText>
+        {checking && (
+          <p role="status" className="text-muted">
+            Verificăm biletul…
+          </p>
+        )}
 
         {mode === 'scan' && (
           <Suspense fallback={<p role="status" className="text-muted">Pornesc camera…</p>}>

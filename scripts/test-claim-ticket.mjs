@@ -46,6 +46,14 @@ async function claim(user, ticket, displayName = 'Ana', artists = ['Ian', 'Bogda
   return { status: res.status, body, code: body?.error?.code }
 }
 
+async function resume(user, ticket) {
+  const headers = { 'Content-Type': 'application/json', apikey: anon }
+  if (user) headers.Authorization = `Bearer ${user.token}`
+  const res = await fetch(FN, { method: 'POST', headers, body: JSON.stringify({ ticket, resume: true }) })
+  const body = await res.json().catch(() => null)
+  return { status: res.status, body, code: body?.error?.code }
+}
+
 let failed = 0
 function check(name, cond, extra) {
   console.log(`${cond ? '✅' : '❌'} ${name}${cond ? '' : '  ' + JSON.stringify(extra)}`)
@@ -116,6 +124,43 @@ for (const [bd, group] of [
 
   r = await claim(u2, makeTicket('beach-please', '2005-09-20'))
   check('cont cu profil care încearcă alt bilet -> TICKET_USED', r.status === 400 && r.code === 'TICKET_USED', r)
+}
+
+// ── reintrare fără întrebări ({ resume: true }) ──────────────────────────────
+{
+  const ticket = makeTicket('nibiru', '2006-04-02')
+  const u1 = await newUser()
+  let r = await resume(u1, ticket)
+  check('bilet nou -> profile_id null (urmează onboarding-ul)', r.status === 200 && r.body?.profile_id === null, r)
+  const { data: none } = await u1.client.from('profiles').select('id')
+  check('bilet nou -> nu se creează profil', none?.length === 0, none)
+
+  await claim(u1, ticket, 'Mara', ['Ian', 'Nane', 'Inna', 'Azteca'])
+  r = await resume(u1, ticket)
+  check('același telefon -> profilul tău', r.body?.profile_id === u1.id, r)
+
+  const u2 = await newUser() // browser șters / alt telefon
+  r = await resume(u2, ticket)
+  check('alt telefon -> profilul trece pe sesiunea nouă', r.status === 200 && r.body?.profile_id === u2.id, r)
+  const { data: moved } = await u2.client.from('profiles').select('display_name, artists, age_group')
+  check('numele, artiștii și grupa rămân cum erau', moved?.[0]?.display_name === 'Mara' && moved[0].artists.length === 4 && moved[0].age_group === '18_plus', moved)
+  const { data: old } = await u1.client.from('profiles').select('id')
+  check('telefonul vechi nu mai are profilul', old?.length === 0, old)
+
+  const u3 = await newUser()
+  await claim(u3, makeTicket('nibiru', '2007-01-01'), 'Vlad')
+  r = await resume(u3, ticket)
+  check('cont cu alt bilet -> TICKET_USED', r.status === 400 && r.code === 'TICKET_USED', r)
+
+  const [, , sig] = ticket.split('.')
+  const forged = Buffer.from(JSON.stringify({ f: 'nibiru', bd: '2006-04-02', tid: 'altul' })).toString('base64url')
+  r = await resume(await newUser(), `QU1.${forged}.${sig}`)
+  check('bilet falsificat -> INVALID_TICKET', r.status === 400 && r.code === 'INVALID_TICKET', r)
+  r = await resume(null, ticket)
+  check('fără autentificare -> 401', r.status === 401, r)
+
+  const { error: rpcErr } = await u3.client.rpc('resume_ticket', { p_user: u3.id, p_tid: 'x', p_festival: 'nibiru' })
+  check('nu poate apela resume_ticket direct (ocolind HMAC)', !!rpcErr, rpcErr)
 }
 
 // ── RLS și coloane protejate ─────────────────────────────────────────────────
