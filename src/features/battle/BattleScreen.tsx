@@ -44,7 +44,7 @@ export function BattleScreen() {
     return (
       <div className="flex flex-col gap-6">
         <header>
-          <h1 className="text-[28px] font-semibold leading-tight tracking-tight">Battle-urile se joacă pe echipe</h1>
+          <h1 className="page-title">Battle-urile se joacă pe echipe</h1>
           <p className="mt-2 text-muted">
             Când ai o echipă, poți provoca alte echipe din grupa ta la {TOTAL_QUESTIONS} întrebări de trivia, câte{' '}
             {QUESTION_SECONDS} secunde fiecare.
@@ -52,7 +52,7 @@ export function BattleScreen() {
         </header>
         <Link
           to="/team"
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-5 py-3 text-[15px] font-semibold text-white hover:brightness-105"
+          className="inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 py-3 text-[15px] font-semibold text-on-accent hover:brightness-105"
         >
           Găsește o echipă
         </Link>
@@ -112,21 +112,22 @@ function Lobby({ team, onStarted }: { team: Team; onStarted: (c: CurrentBattle) 
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-[28px] font-semibold leading-tight tracking-tight">Battle</h1>
+        <h1 className="page-title">Battle</h1>
         <p className="mt-2 text-muted">
           {TOTAL_QUESTIONS} întrebări de trivia, {QUESTION_SECONDS} secunde fiecare. Un răspuns corect dat repede aduce
           mai multe puncte decât unul dat în ultima secundă.
         </p>
       </header>
 
-      <div className="flex items-center gap-3 border-l-4 pl-4" style={{ borderColor: team.color }}>
+      <div className="flex items-center gap-4 rounded-[22px] bg-surface p-5">
+        <span className="h-10 w-10 shrink-0 rounded-full" style={{ background: team.color }} aria-hidden />
         <div className="min-w-0 flex-1">
           <div className="eyebrow">Echipa ta</div>
-          <div className="truncate text-lg font-semibold">{team.name}</div>
+          <div className="display truncate text-lg font-semibold">{team.name}</div>
           <div className="text-sm text-muted">{membri(team.members.length)}</div>
         </div>
         <p className="text-right">
-          <span className="block text-2xl font-semibold tabular-nums leading-none">{team.score}</span>
+          <span className="display block text-3xl font-bold tabular-nums leading-none">{team.score}</span>
           <span className="text-xs text-muted">puncte</span>
         </p>
       </div>
@@ -134,7 +135,7 @@ function Lobby({ team, onStarted }: { team: Team; onStarted: (c: CurrentBattle) 
       <ErrorText>{error}</ErrorText>
 
       <section aria-labelledby="opponents-title" className="border-t border-line pt-5">
-        <h2 id="opponents-title" className="text-[17px] font-semibold tracking-tight">
+        <h2 id="opponents-title" className="text-xl font-semibold">
           Echipe pe care le poți provoca
         </h2>
         <p className="mt-1 text-sm text-muted">Doar echipe din grupa ta de vârstă, de la același festival.</p>
@@ -159,9 +160,9 @@ function Lobby({ team, onStarted }: { team: Team; onStarted: (c: CurrentBattle) 
             <ul className="flex flex-col divide-y divide-line">
               {teams.map((t) => (
                 <li key={t.team_id} className="flex min-h-16 items-center gap-3">
-                  <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: t.color }} aria-hidden />
+                  <span className="h-8 w-8 shrink-0 rounded-full" style={{ background: t.color }} aria-hidden />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{t.name}</div>
+                    <div className="display truncate font-semibold">{t.name}</div>
                     <div className="text-sm text-muted">{membri(t.size)}</div>
                   </div>
                   <Button
@@ -217,7 +218,7 @@ function BattleRun({ team, current, onClose }: { team: Team; current: CurrentBat
 
       {phase === 'waiting' && (
         <Centered>
-          <Spinner className="h-8 w-8 text-accent" />
+          <Spinner className="h-8 w-8 text-accent-ink" />
           <h2 className="text-xl font-semibold">Provocare trimisă</h2>
           <p className="text-muted">Așteptăm ca echipa {opp.name} să accepte…</p>
         </Centered>
@@ -236,7 +237,7 @@ function BattleRun({ team, current, onClose }: { team: Team; current: CurrentBat
       {phase === 'intro' && (
         <Centered>
           <p className="text-muted">Provocare acceptată</p>
-          <div className="text-7xl font-semibold tabular-nums" aria-live="polite">
+          <div className="display text-8xl font-bold tabular-nums" aria-live="polite">
             {secondsLeft}
           </div>
           <p className="text-muted">Prima întrebare începe imediat.</p>
@@ -253,7 +254,7 @@ function BattleRun({ team, current, onClose }: { team: Team; current: CurrentBat
               {secondsLeft} s<span className="sr-only"> rămase</span>
             </span>
           </div>
-          <div className="h-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+          <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
             <div
               className="h-full rounded-full bg-accent transition-[width] duration-200 ease-linear"
               style={{ width: `${(secondsLeft / QUESTION_SECONDS) * 100}%` }}
@@ -271,15 +272,15 @@ function BattleRun({ team, current, onClose }: { team: Team; current: CurrentBat
                   disabled={answered}
                   onClick={() => answer(i)}
                   aria-pressed={picked === i}
-                  className={`flex min-h-14 items-center gap-3 rounded-lg border px-4 text-left text-lg transition-colors ${
+                  className={`flex min-h-16 items-center gap-3 rounded-2xl px-4 text-left text-lg transition-colors ${
                     picked === i
-                      ? 'border-accent bg-accent/20'
+                      ? 'bg-accent text-on-accent'
                       : answered
-                        ? 'border-line bg-surface opacity-50'
-                        : 'border-line bg-surface hover:border-muted active:bg-surface-2'
+                        ? 'bg-surface opacity-50'
+                        : 'bg-surface hover:bg-surface-2 active:bg-surface-2'
                   }`}
                 >
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-surface-2 font-mono text-sm font-semibold">
+                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-mono text-sm font-semibold ${picked === i ? 'bg-on-accent/15' : 'bg-surface-2'}`}>
                     {LETTERS[i]}
                   </span>
                   {o}
@@ -323,13 +324,13 @@ function BattleRun({ team, current, onClose }: { team: Team; current: CurrentBat
 
 function Scoreboard({ team, opp, myScore, oppScore }: { team: Team; opp: Opponent; myScore: number; oppScore: number }) {
   return (
-    <section aria-label="Scor" className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-y border-line py-3">
+    <section aria-label="Scor" className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-[22px] bg-surface p-5">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: team.color }} aria-hidden />
           <span className="truncate text-sm text-muted">{team.name}</span>
         </div>
-        <div className="text-3xl font-semibold tabular-nums">{myScore}</div>
+        <div className="display text-5xl font-bold tabular-nums leading-none mt-2">{myScore}</div>
       </div>
       <span className="text-xs font-medium uppercase tracking-wider text-muted">vs</span>
       <div className="min-w-0 text-right">
@@ -337,7 +338,7 @@ function Scoreboard({ team, opp, myScore, oppScore }: { team: Team; opp: Opponen
           <span className="truncate text-sm text-muted">{opp.name}</span>
           <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: opp.color }} aria-hidden />
         </div>
-        <div className="text-3xl font-semibold tabular-nums">{oppScore}</div>
+        <div className="display text-5xl font-bold tabular-nums leading-none mt-2">{oppScore}</div>
       </div>
     </section>
   )
@@ -369,8 +370,8 @@ function Reveal({
             {question.options.map((o, i) => (
               <div
                 key={i}
-                className={`flex min-h-12 items-center gap-3 rounded-lg border px-4 ${
-                  i === correct ? 'border-ok bg-ok/15' : i === picked ? 'border-danger bg-danger/10' : 'border-line opacity-50'
+                className={`flex min-h-14 items-center gap-3 rounded-2xl px-4 ${
+                  i === correct ? 'bg-ok/15 ring-1 ring-ok' : i === picked ? 'bg-danger/10 ring-1 ring-danger' : 'bg-surface opacity-50'
                 }`}
               >
                 <span className="w-5 font-mono font-semibold">{LETTERS[i]}</span>
@@ -407,12 +408,12 @@ function Result({
   return (
     <Centered>
       <span
-        className={`grid h-14 w-14 place-items-center rounded-full ${won ? 'bg-accent text-white' : 'bg-surface-2 text-muted'}`}
+        className={`grid h-16 w-16 place-items-center rounded-full ${won ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted'}`}
         aria-hidden
       >
         <Icon name={tie ? 'equal' : won ? 'trophy' : 'battle'} className="h-7 w-7" />
       </span>
-      <h2 className="text-3xl font-semibold tracking-tight">{tie ? 'Egalitate' : won ? 'Ați câștigat' : 'Ați pierdut'}</h2>
+      <h2 className="page-title">{tie ? 'Egalitate' : won ? 'Ați câștigat' : 'Ați pierdut'}</h2>
       <p className="text-muted">
         {tie ? `Același scor ca echipa ${opp.name}.` : won ? `Ați învins echipa ${opp.name}.` : `Echipa ${opp.name} a fost mai rapidă de data asta.`}
       </p>

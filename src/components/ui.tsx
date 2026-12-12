@@ -4,10 +4,10 @@ import { Icon, type IconName } from './icons'
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent text-white hover:brightness-105 active:brightness-95',
-  secondary: 'border border-line bg-surface text-fg hover:bg-surface-2 active:bg-surface-2',
+  primary: 'bg-accent text-on-accent hover:brightness-105 active:brightness-95',
+  secondary: 'bg-surface-2 text-fg hover:bg-line active:bg-line',
   ghost: 'text-muted hover:text-fg active:text-fg',
-  danger: 'border border-danger/40 text-danger hover:bg-danger/10 active:bg-danger/10',
+  danger: 'bg-danger/10 text-danger hover:bg-danger/15 active:bg-danger/20',
 }
 
 export function Button({
@@ -23,7 +23,7 @@ export function Button({
       {...rest}
       disabled={rest.disabled || loading}
       aria-busy={loading || undefined}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 py-3 text-[15px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 py-3 text-[15px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${VARIANTS[variant]} ${className}`}
     >
       {loading ? <Spinner /> : icon && <Icon name={icon} className="h-[18px] w-[18px]" />}
       {children}
@@ -112,10 +112,10 @@ export function Section({
   className?: string
 }) {
   return (
-    <section className={`border-t border-line pt-5 ${className}`}>
+    <section className={`border-t border-line pt-6 ${className}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold tracking-tight">{title}</h2>
+          <h2 className="text-xl font-semibold">{title}</h2>
           {description && <p className="mt-1 text-sm text-muted">{description}</p>}
         </div>
         {aside}
@@ -142,10 +142,10 @@ export function Chip({
       onClick={onClick}
       aria-pressed={!!selected}
       aria-label={label}
-      className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-[15px] transition-colors ${
+      className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-4 text-[15px] transition-colors ${
         selected
-          ? 'border-accent bg-accent/12 text-fg'
-          : 'border-line text-muted hover:border-muted hover:text-fg active:bg-surface-2'
+          ? 'border-accent bg-accent font-medium text-on-accent'
+          : 'border-line text-fg/80 hover:border-muted hover:text-fg active:bg-surface-2'
       }`}
     >
       {children}
@@ -162,14 +162,14 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-line'}`}
+      className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-line'}`}
     >
       <span
-        className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition-[left] ${checked ? 'left-[22px]' : 'left-0.5'}`}
+        className={`absolute top-1 h-6 w-6 rounded-full transition-[left] ${checked ? 'left-6 bg-on-accent' : 'left-1 bg-fg'}`}
       />
     </button>
   )
 }
 
 export const inputClass =
-  'min-h-11 w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-fg placeholder:text-muted focus:border-accent focus:outline-none'
+  'min-h-12 w-full rounded-xl border border-transparent bg-surface-2 px-4 py-3 text-fg placeholder:text-muted focus:border-accent-ink focus:outline-none'

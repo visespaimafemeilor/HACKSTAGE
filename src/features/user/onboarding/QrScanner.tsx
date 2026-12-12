@@ -37,9 +37,9 @@ export function QrScanner({ onResult, onClose }: { onResult: (text: string) => v
 
   return (
     <div className="flex flex-col gap-3">
-      <div id={id} className="aspect-square w-full overflow-hidden rounded-lg bg-black" />
+      <div id={id} className="aspect-square w-full overflow-hidden rounded-[22px] bg-black" />
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      <button type="button" onClick={onClose} className="min-h-11 rounded-lg text-muted hover:text-fg">
+      <button type="button" onClick={onClose} className="min-h-11 rounded-full text-muted hover:text-fg">
         Închide camera
       </button>
     </div>

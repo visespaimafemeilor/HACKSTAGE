@@ -120,7 +120,7 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <h1 className="text-[28px] font-semibold leading-tight tracking-tight">Nu ești în nicio echipă</h1>
+        <h1 className="page-title">Nu ești în nicio echipă</h1>
         <p className="mt-2 text-muted">
           O echipă are între 2 și {TEAM_MAX} oameni. Poți s-o faci cu prietenii sau te punem noi cu oameni din coada ta.
         </p>
@@ -132,11 +132,14 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
             {invites.length === 1 ? 'O invitație' : `${invites.length} invitații`}
           </h2>
           {invites.map((i) => (
-            <div key={i.team_id} className="flex flex-col gap-3 border-l-4 py-1 pl-4" style={{ borderColor: i.color }}>
-              <div className="min-w-0">
-                <div className="truncate text-lg font-semibold">{i.team_name}</div>
+            <div key={i.team_id} className="flex flex-col gap-4 rounded-[22px] bg-surface p-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="h-9 w-9 shrink-0 rounded-full" style={{ background: i.color }} aria-hidden />
+                <div className="min-w-0">
+                <div className="display truncate text-lg font-semibold">{i.team_name}</div>
                 <div className="text-sm text-muted">
                   De la {i.from_name} · {i.members_count} {i.members_count === 1 ? 'membru' : 'membri'} acum
+                </div>
                 </div>
               </div>
               <div className="flex gap-2">
@@ -164,7 +167,7 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
               <Icon name="eye-off" className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 Ai ghost mode pornit, așa că nu te putem pune cu necunoscuți.{' '}
-                <Link to="/me" className="font-medium text-accent underline-offset-2 hover:underline">
+                <Link to="/me" className="font-medium text-accent-ink underline underline-offset-2 hover:underline">
                   Oprește-l din Profil
                 </Link>
               </span>
@@ -178,7 +181,7 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
           {needsQueue && (
             <p role="status" className="text-sm">
               Întâi marchează pe hartă coada la care stai.{' '}
-              <Link to="/map" className="font-medium text-accent underline-offset-2 hover:underline">
+              <Link to="/map" className="font-medium text-accent-ink underline underline-offset-2 hover:underline">
                 Deschide harta
               </Link>
             </p>
@@ -290,33 +293,49 @@ function TeamView({
   return (
     <div className="flex flex-col gap-8">
       {/* antet: numele și culoarea echipei (aceeași culoare ca markerul de pe hartă) */}
-      <header className="flex items-end gap-4 border-l-4 pl-4" style={{ borderColor: team.color }}>
-        <div className="min-w-0 flex-1">
-          <p className="eyebrow">
+      <header className="rounded-[22px] bg-surface p-5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="eyebrow truncate">
             {team.origin === 'friends' ? 'Echipă de prieteni' : queueLabel(team.queue_id)} · {AGE_GROUP_LABEL[team.age_group]}
           </p>
-          <h1 className="mt-1 truncate text-[28px] font-semibold leading-tight tracking-tight">{team.name}</h1>
+          <p className="shrink-0 rounded-full bg-surface-2 px-3 py-1 text-sm">
+            <span className="font-semibold tabular-nums">{team.score}</span> <span className="text-muted">puncte</span>
+          </p>
         </div>
-        <p className="text-right">
-          <span className="block text-3xl font-semibold tabular-nums leading-none">{team.score}</span>
-          <span className="text-xs text-muted">puncte</span>
-        </p>
+        <h1 className="page-title mt-5 break-words">{team.name}</h1>
+        <div className="mt-5 flex items-center gap-3">
+          <div className="flex -space-x-2" aria-hidden>
+            {team.members.slice(0, 6).map((m) => (
+              <span
+                key={m.user_id}
+                className="grid h-9 w-9 place-items-center rounded-full border-2 border-surface text-sm font-semibold text-white"
+                style={{ background: m.user_id === me.id ? team.color : '#5a554d' }}
+              >
+                {m.display_name.slice(0, 1).toUpperCase()}
+              </span>
+            ))}
+          </div>
+          <p className="text-sm text-muted">
+            {team.members.length} din {TEAM_MAX} locuri
+          </p>
+          <span className="ml-auto h-3 w-3 rounded-full" style={{ background: team.color }} aria-hidden title="Culoarea echipei pe hartă" />
+        </div>
       </header>
 
       {/* icebreaker: vine de la server (LLM sau template), poate întârzia câteva secunde */}
-      <section aria-labelledby="icebreaker-title">
-        <h2 id="icebreaker-title" className="eyebrow">
+      <section aria-labelledby="icebreaker-title" className="-mt-4 rounded-[22px] bg-accent p-5 text-on-accent">
+        <h2 id="icebreaker-title" className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-on-accent/65">
           Întrebare de început
         </h2>
         {team.icebreaker ? (
-          <p className="mt-2 text-xl font-medium leading-snug tracking-tight">{team.icebreaker}</p>
+          <p className="display mt-3 text-[22px] font-semibold leading-snug">{team.icebreaker}</p>
         ) : team.members.length < 2 ? (
-          <p className="mt-2 text-muted">Primiți o întrebare de pornire când mai intră cineva în echipă.</p>
+          <p className="display mt-3 text-lg font-medium leading-snug">Primiți o întrebare de pornire când mai intră cineva în echipă.</p>
         ) : (
           <div role="status" className="mt-3 flex flex-col gap-2">
             <span className="sr-only">Pregătim o întrebare pentru echipa voastră</span>
-            <span className="skeleton block h-5 w-full" />
-            <span className="skeleton block h-5 w-3/5" />
+            <span className="block h-5 w-full animate-pulse rounded bg-on-accent/15" />
+            <span className="block h-5 w-3/5 animate-pulse rounded bg-on-accent/15" />
           </div>
         )}
       </section>
@@ -328,14 +347,14 @@ function TeamView({
               {team.common_artists.map((a) => (
                 <li
                   key={a}
-                  className={`rounded-full border px-3 py-1 text-sm ${mine.has(a) ? 'border-accent text-fg' : 'border-line text-muted'}`}
+                  className={`rounded-full px-3.5 py-1.5 text-sm ${mine.has(a) ? 'bg-accent font-medium text-on-accent' : 'bg-surface-2'}`}
                 >
                   {a}
                 </li>
               ))}
             </ul>
             {team.common_artists.some((a) => mine.has(a)) && (
-              <p className="mt-3 text-xs text-muted">Cei cu contur colorat sunt și în lista ta.</p>
+              <p className="mt-3 text-xs text-muted">Cei evidențiați sunt și în lista ta.</p>
             )}
           </>
         ) : (
@@ -483,7 +502,7 @@ function ReportSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="report-title"
-        className="safe-bottom mx-auto w-full max-w-md rounded-t-xl border-t border-line bg-surface px-5 pt-5"
+        className="safe-bottom mx-auto w-full max-w-md rounded-t-[26px] bg-surface px-5 pt-5"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="report-title" className="text-xl font-semibold tracking-tight">

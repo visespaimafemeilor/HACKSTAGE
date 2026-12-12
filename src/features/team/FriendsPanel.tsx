@@ -97,9 +97,9 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
   return (
     <Section title="Prieteni" description="Ați venit împreună? Schimbați codurile și faceți echipă.">
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 rounded-[22px] bg-surface p-4 pl-5">
           <div className="flex-1">
-            <div className="text-xs text-muted">Codul tău</div>
+            <div className="eyebrow">Codul tău</div>
             {code ? (
               <div className="font-mono text-2xl font-semibold tracking-wider">{code}</div>
             ) : (
@@ -154,7 +154,7 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
                 <li key={d.code}>
                   <button
                     type="button"
-                    className="flex min-h-11 w-full items-center justify-between text-left hover:text-accent"
+                    className="flex min-h-11 w-full items-center justify-between text-left hover:text-accent-ink"
                     onClick={() => add(d.code)}
                   >
                     <span className="font-mono">{d.code}</span>

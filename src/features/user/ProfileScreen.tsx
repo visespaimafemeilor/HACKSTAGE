@@ -2,11 +2,15 @@ import { useState } from 'react'
 import { ArtistPicker } from './ArtistPicker'
 import { Button, ErrorText, inputClass, Section, Toggle } from '../../components/ui'
 import { Icon } from '../../components/icons'
+import { Ticket } from '../../components/Ticket'
 import festivals from './data/festivals.json'
 import { useSession } from './session'
 import { AGE_GROUP_LABEL } from './ticket'
 import { api } from '../../services/api'
 import { ARTISTS_MIN, DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, type Festival, type ProfilePatch } from '../../types'
+
+const formatDate = (iso: string) =>
+  new Date(iso + 'T12:00:00').toLocaleDateString('ro-RO', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export function ProfileScreen() {
   const { profile, setProfile, signOut } = useSession()
@@ -35,7 +39,7 @@ export function ProfileScreen() {
   const editButton = (onClick: () => void, what: string) => (
     <button
       type="button"
-      className="min-h-11 shrink-0 px-1 text-sm font-medium text-accent hover:underline"
+      className="min-h-11 shrink-0 rounded-full bg-surface-2 px-4 text-sm font-medium hover:bg-line"
       onClick={onClick}
       aria-label={`Editează ${what}`}
     >
@@ -44,38 +48,49 @@ export function ProfileScreen() {
   )
 
   return (
-    <div className="flex flex-col gap-7">
-      <header className="flex items-center gap-4">
-        <div
-          className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-accent text-2xl font-semibold text-white"
-          aria-hidden="true"
-        >
-          {profile.display_name.slice(0, 1).toUpperCase()}
-        </div>
-        <div className="min-w-0">
-          <h1 className="truncate text-[28px] font-semibold leading-tight tracking-tight">{profile.display_name}</h1>
-          <p className="truncate text-muted">{festival?.name ?? profile.festival_id}</p>
-        </div>
-      </header>
+    <div className="flex flex-col gap-8">
+      <Ticket
+        label="Biletul tău"
+        main={
+          <>
+            <div className="flex items-center justify-between font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-on-accent/65">
+              <span>{festival?.name ?? profile.festival_id}</span>
+              <span>{festival ? formatDate(festival.starts_on) : ''}</span>
+            </div>
+            <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.08em] text-on-accent/65">Nume afișat</p>
+            <h1 className="page-title mt-1 break-words">{profile.display_name}</h1>
+          </>
+        }
+        stub={
+          <dl className="grid grid-cols-3 gap-3">
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-on-accent/65">Vârstă</dt>
+              <dd className="display mt-1 text-xl font-semibold">{AGE_GROUP_LABEL[profile.age_group]}</dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-on-accent/65">Bilet</dt>
+              <dd className="display mt-1 flex items-center gap-1 text-xl font-semibold">
+                <Icon name="check" className="h-5 w-5" />
+                Valid
+              </dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-on-accent/65">Pe hartă</dt>
+              <dd className="display mt-1 text-xl font-semibold">{profile.is_ghost ? 'Ascuns' : 'Vizibil'}</dd>
+            </div>
+          </dl>
+        }
+      />
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-        <dt className="text-muted">Grupa de vârstă</dt>
-        <dd className="font-medium">{AGE_GROUP_LABEL[profile.age_group]}</dd>
-        <dt className="text-muted">Acces</dt>
-        <dd className="flex items-center gap-1.5 font-medium">
-          <Icon name="check" className="h-4 w-4 text-ok" />
-          Bilet verificat
-        </dd>
-        <dd className="col-span-2 mt-1 text-muted">
-          Vezi și joci doar cu oameni din grupa ta de vârstă. Grupa vine de pe bilet și nu se poate schimba.
-        </dd>
-      </dl>
+      <p className="-mt-4 text-sm text-muted">
+        Vezi și joci doar cu oameni din grupa ta de vârstă. Grupa vine de pe bilet și nu se poate schimba.
+      </p>
 
       <ErrorText>{error}</ErrorText>
 
       <Section
         title="Nume afișat"
-        description={editing === 'name' ? 'Îl văd doar colegii de echipă și echipele cu care joci.' : undefined}
+        description="Îl văd colegii de echipă și echipele cu care joci."
         aside={
           editing !== 'name' &&
           editButton(() => {
@@ -112,9 +127,7 @@ export function ProfileScreen() {
               </Button>
             </div>
           </form>
-        ) : (
-          <p className="text-muted">{profile.display_name}</p>
-        )}
+        ) : null}
       </Section>
 
       <Section
@@ -148,7 +161,7 @@ export function ProfileScreen() {
         ) : (
           <ul className="flex flex-wrap gap-x-2 gap-y-2">
             {profile.artists.map((a) => (
-              <li key={a} className="rounded-full border border-line px-3 py-1 text-sm">
+              <li key={a} className="rounded-full bg-surface-2 px-3.5 py-1.5 text-sm">
                 {a}
               </li>
             ))}

@@ -27,9 +27,9 @@ export default function Sheet({ open, onClose, label, children }: { open: boolea
       tabIndex={-1}
       className={`absolute inset-x-0 bottom-0 z-[1100] outline-none transition-transform duration-200 ease-out ${open ? 'translate-y-0' : 'pointer-events-none invisible translate-y-full'}`}
     >
-      <div className="mx-auto max-w-md rounded-t-xl border-t border-line bg-surface text-fg">
+      <div className="mx-auto max-w-md rounded-t-[26px] bg-surface text-fg shadow-[0_-2px_12px_rgba(0,0,0,.18)]">
         <div className="flex justify-end px-2 pt-2">
-          <button type="button" aria-label="Închide" onClick={onClose} className="grid min-h-11 min-w-11 place-items-center rounded-lg text-muted hover:text-fg">
+          <button type="button" aria-label="Închide" onClick={onClose} className="grid min-h-11 min-w-11 place-items-center rounded-full text-muted hover:text-fg">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>

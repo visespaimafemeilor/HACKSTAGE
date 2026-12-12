@@ -35,7 +35,7 @@ export function AppShell() {
             <div className="app-topbar-actions">
               {festivalName && (
                 <span className="festival-chip">
-                  <span className="festival-chip-dot" aria-hidden="true" />
+                  <span className="live-dot" aria-hidden="true" />
                   {festivalName}
                 </span>
               )}
@@ -57,7 +57,9 @@ export function AppShell() {
                   `app-tab ${isActive ? 'app-tab-active' : ''}`
                 }
               >
-                <Icon name={t.icon} className="app-tab-icon" />
+                <span className="app-tab-icon-wrap">
+                  <Icon name={t.icon} className="app-tab-icon" />
+                </span>
                 {t.label}
               </NavLink>
             </li>

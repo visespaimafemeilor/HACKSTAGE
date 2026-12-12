@@ -7,7 +7,7 @@ export default function LayerToggle({ layers, onChange, teamsAllowed }: { layers
     <div role="group" aria-label="Straturi pe hartă" className="flex gap-1.5 overflow-x-auto px-3 pb-1">
       {LABELS.filter(([k]) => k !== 'teams' || teamsAllowed).map(([k, label]) => (
         <button key={k} type="button" onClick={() => onChange({ ...layers, [k]: !layers[k] })} aria-pressed={layers[k]}
-          className={`min-h-10 shrink-0 rounded-full border px-3.5 text-sm font-medium ${layers[k] ? 'border-fg bg-fg text-bg' : 'border-line bg-surface text-muted hover:text-fg'}`}>
+          className={`min-h-10 shrink-0 rounded-full border px-3.5 text-sm font-medium ${layers[k] ? 'border-accent bg-accent text-on-accent' : 'border-surface bg-surface text-muted hover:text-fg'}`}>
           {label}
         </button>
       ))}
