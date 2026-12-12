@@ -7,7 +7,7 @@ begin;
 -- Ana, Radu, Mara, Dan, Ioana, Vlad, Tudor: 18+, Nibiru. Kira: 16_17, Nibiru. Bea: 18+, Beach.
 insert into auth.users (id, aud, role)
 select ('00000000-0000-0000-0000-0000000000' || x)::uuid, 'authenticated', 'authenticated'
-from unnest(array['a1','b1','c1','d1','e1','f1','g1','k1','z1']) x;
+from unnest(array['a1','b1','c1','d1','e1','f1','01','02','03']) x;
 insert into public.profiles (id, display_name, age_group, festival_id, artists) values
   ('00000000-0000-0000-0000-0000000000a1', 'Ana',   '18_plus', 'nibiru',       array['Ian','Inna','Nane']),
   ('00000000-0000-0000-0000-0000000000b1', 'Radu',  '18_plus', 'nibiru',       array['Ian','Inna','Nane']),
@@ -15,9 +15,9 @@ insert into public.profiles (id, display_name, age_group, festival_id, artists) 
   ('00000000-0000-0000-0000-0000000000d1', 'Dan',   '18_plus', 'nibiru',       array['Ian','Inna','Nane']),
   ('00000000-0000-0000-0000-0000000000e1', 'Ioana', '18_plus', 'nibiru',       array['Ian','Inna','Nane']),
   ('00000000-0000-0000-0000-0000000000f1', 'Vlad',  '18_plus', 'nibiru',       array['Ian','Inna','Nane']),
-  ('00000000-0000-0000-0000-0000000000g1', 'Tudor', '18_plus', 'nibiru',       array['Ian','Inna','Nane']),
-  ('00000000-0000-0000-0000-0000000000k1', 'Kira',  '16_17',   'nibiru',       array['Ian','Inna','Nane']),
-  ('00000000-0000-0000-0000-0000000000z1', 'Bea',   '18_plus', 'beach-please', array['Ian','Inna','Nane']);
+  ('00000000-0000-0000-0000-000000000001', 'Tudor', '18_plus', 'nibiru',       array['Ian','Inna','Nane']),
+  ('00000000-0000-0000-0000-000000000002', 'Kira',  '16_17',   'nibiru',       array['Ian','Inna','Nane']),
+  ('00000000-0000-0000-0000-000000000003', 'Bea',   '18_plus', 'beach-please', array['Ian','Inna','Nane']);
 
 create function pg_temp.as_user(p_user text, p_sql text) returns text
 language plpgsql as $$
@@ -38,18 +38,18 @@ create function pg_temp.code(p text) returns text language sql as $$ select publ
 
 \set A '''00000000-0000-0000-0000-0000000000a1'''
 \set B '''00000000-0000-0000-0000-0000000000b1'''
-\set K '''00000000-0000-0000-0000-0000000000k1'''
+\set K '''00000000-0000-0000-0000-000000000002'''
 
 \echo '--- coduri: același cod ca friend_code(); alt festival / altă grupă -> FORBIDDEN'
 select pg_temp.as_user(:A, 'select to_jsonb(public.my_friend_code())') = 'OK "' || pg_temp.code('a1') || '"' as cod_propriu;
-select pg_temp.as_user(:A, format('select public.add_friend(%L)', pg_temp.code('k1'))) like 'FORBIDDEN%' as minor_forbidden,
-       pg_temp.as_user(:A, format('select public.add_friend(%L)', pg_temp.code('z1'))) like 'FORBIDDEN%' as beach_forbidden,
+select pg_temp.as_user(:A, format('select public.add_friend(%L)', pg_temp.code('02'))) like 'FORBIDDEN%' as minor_forbidden,
+       pg_temp.as_user(:A, format('select public.add_friend(%L)', pg_temp.code('03'))) like 'FORBIDDEN%' as beach_forbidden,
        pg_temp.as_user(:A, format('select public.add_friend(%L)', pg_temp.code('a1'))) like 'BAD_INPUT%' as propriul_cod,
        pg_temp.as_user(:A, $$select public.add_friend('xx')$$) like 'BAD_INPUT%' as cod_invalid;
 
 \echo '--- Ana îi adaugă pe toți cei 6 din grupa ei (cod scris cu litere mici, fără cratimă)'
 select pg_temp.as_user(:A, format('select public.add_friend(%L)', lower(replace(pg_temp.code(x), '-', '')))) like 'OK %' as adaugat
-from unnest(array['b1','c1','d1','e1','f1','g1']) x;
+from unnest(array['b1','c1','d1','e1','f1','01']) x;
 select jsonb_array_length(substr(pg_temp.as_user(:A, 'select public.get_friends()'), 4)::jsonb) = 6 as ana_are_6,
        jsonb_array_length(substr(pg_temp.as_user(:B, 'select public.get_friends()'), 4)::jsonb) = 1 as reciproc;
 
@@ -58,9 +58,9 @@ select pg_temp.as_user(:A, $$select public.create_team('  Gașca   lui Ana ')$$)
 select pg_temp.as_user(:A, $$select public.create_team('Alta')$$) like 'ALREADY_IN_TEAM%' as a_doua_echipa;
 select pg_temp.as_user(:A, format('select public.invite_to_team(%L)', ('00000000-0000-0000-0000-0000000000' || x)::uuid)) like 'OK %' as invitat
 from unnest(array['b1','c1','d1','e1','f1']) x;
-select pg_temp.as_user(:A, $$select public.invite_to_team('00000000-0000-0000-0000-0000000000g1')$$) like 'TEAM_FULL%' as al_saptelea_team_full,
+select pg_temp.as_user(:A, $$select public.invite_to_team('00000000-0000-0000-0000-000000000001')$$) like 'TEAM_FULL%' as al_saptelea_team_full,
        pg_temp.as_user(:A, $$select public.invite_to_team('00000000-0000-0000-0000-0000000000b1')$$) like 'BAD_INPUT%' as invitat_de_doua_ori,
-       pg_temp.as_user(:A, $$select public.invite_to_team('00000000-0000-0000-0000-0000000000k1')$$) like 'FORBIDDEN%' as minor_neprieten;
+       pg_temp.as_user(:A, $$select public.invite_to_team('00000000-0000-0000-0000-000000000002')$$) like 'FORBIDDEN%' as minor_neprieten;
 
 \echo '--- Radu vede invitația și o acceptă; Mara refuză; invitații pending în team_json'
 select pg_temp.as_user(:B, 'select public.get_invites()') like '%"from_name": "Ana"%' as radu_vede_invitatia;
@@ -75,8 +75,8 @@ update public.teams set queue_id = 'q-test' where name = 'Gașca lui Ana';
 insert into public.queues (id, festival_id, name, type, polygon, anchor, capacity, service_rate_per_min)
 values ('q-test', 'nibiru', 'Coadă test', 'food', '[[0,0],[10,0],[10,10]]'::jsonb, '[5,5]'::jsonb, 10, 1)
 on conflict (id) do nothing;
-insert into public.positions (user_id, queue_id, x, y) values ('00000000-0000-0000-0000-0000000000g1', 'q-test', 5, 5);
-select pg_temp.as_user('00000000-0000-0000-0000-0000000000g1', 'select public.match_queue()') = 'OK ' as tudor_nu_intra_la_prieteni;
+insert into public.positions (user_id, queue_id, x, y) values ('00000000-0000-0000-0000-000000000001', 'q-test', 5, 5);
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001', 'select public.match_queue()') = 'OK ' as tudor_nu_intra_la_prieteni;
 
 \echo '--- clientul nu atinge tabelele direct'
 select has_table_privilege('authenticated', 'public.friends', 'select') = false as friends_fara_select,

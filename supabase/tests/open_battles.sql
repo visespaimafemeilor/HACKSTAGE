@@ -81,8 +81,9 @@ from (select pg_temp.as_user(:F, 'select public.open_battles()') as r) x;
 
 \echo '--- o provocare veche de peste 60 s expiră: dispare și trece în declined'
 update public.battles set created_at = now() - interval '61 seconds' where mode = 'solo';
-select jsonb_array_length(pg_temp.as_user(:F, 'select public.open_battles()')) = 0 as expirata_dispare,
-       (select status from public.battles where mode = 'solo') = 'declined' as status_declined;
+select jsonb_array_length(pg_temp.as_user(:F, 'select public.open_battles()')) = 0 as expirata_dispare;
+-- instrucțiune separată: aceeași instrucțiune ar vedea starea dinaintea update-ului din open_battles()
+select (select status from public.battles where mode = 'solo') = 'declined' as status_declined;
 
 \echo '--- anon nu are acces'
 set local role anon;

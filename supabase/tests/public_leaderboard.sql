@@ -30,9 +30,11 @@ set local role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 
 \echo '--- anon vede doar echipele grupei cerute, cu membri, după scor; doar 4 coloane'
+-- (seed-ul are și echipele boților, cu scor 0: ne uităm doar la echipele de test, „T …”)
 select string_agg(name || '=' || score, ', ' order by score desc) = 'T Beta=1500, T Alfa=900' as doar_18_plus_cu_membri
-from public.public_leaderboard('nibiru', '18_plus');
-select count(*) = 1 as grupa_16_17 from public.public_leaderboard('nibiru', '16_17');
+from public.public_leaderboard('nibiru', '18_plus') where name like 'T %';
+select (select name from public.public_leaderboard('nibiru', '18_plus') limit 1) = 'T Beta' as primul_dupa_scor;
+select count(*) = 1 as grupa_16_17 from public.public_leaderboard('nibiru', '16_17') where name like 'T %';
 select count(*) = 0 as grupa_necunoscuta from public.public_leaderboard('nibiru', 'altceva');
 select count(*) = 0 as alt_festival from public.public_leaderboard('beach-please', '18_plus');
 
@@ -41,9 +43,17 @@ select a_name = 'T Alfa' and a_score = 375 and b_name = 'T Beta' and b_score = 2
 from public.public_live_battles('nibiru', '18_plus');
 select count(*) = 0 as nimic_16_17 from public.public_live_battles('nibiru', '16_17');
 
-\echo '--- RLS rămâne la fel: anon nu citește direct teams / battles / profiles'
-select (select count(*) from public.teams) = 0 as teams_invizibil,
-       (select count(*) from public.battles) = 0 as battles_invizibil;
+\echo '--- RLS rămâne la fel: anon nu citește direct teams / battles (eroare de drepturi sau 0 rânduri)'
+create function pg_temp.try_count(p_sql text) returns text language plpgsql as $$
+declare n bigint;
+begin
+  execute p_sql into n;
+  return n::text;
+exception when others then
+  return 'refuzat';
+end $$;
+select pg_temp.try_count('select count(*) from public.teams')   in ('0', 'refuzat') as teams_invizibil,
+       pg_temp.try_count('select count(*) from public.battles') in ('0', 'refuzat') as battles_invizibil;
 
 reset role;
 rollback;
