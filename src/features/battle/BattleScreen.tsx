@@ -6,20 +6,22 @@ import { Link } from 'react-router-dom'
 import { Button, ErrorState, ErrorText, LoadingBlock, Skeleton, Spinner } from '../../components/ui'
 import { Icon } from '../../components/icons'
 import { api } from '../../services/api'
-import type { FestivalId, PlayerMarker, Team, TeamMarker } from '../../types'
+import type { BattleSettings, FestivalId, PlayerMarker, Team, TeamMarker } from '../../types'
 import { useTeam } from '../team/useTeam'
 import { useSession } from '../user/session'
 import { Avatar } from '../user/Avatar'
 import { serverClockOffset } from '../../lib/supabase'
 import {
   CURRENT_EVENT,
+  loadBattleSettings,
   loadCurrentBattle,
+  saveBattleSettings,
   saveCurrentBattle,
   startSoloBattle,
   type CurrentBattle,
   type Opponent,
 } from './currentBattle'
-import { PENDING_SECONDS, QUESTION_SECONDS, TOTAL_QUESTIONS } from './constants'
+import { PENDING_SECONDS, QUESTION_COUNT_OPTIONS, QUESTION_SECONDS_OPTIONS, questionSeconds } from './constants'
 import { DailyLeaderboardLink } from './DailyLeaderboard'
 import { Leaderboard } from './Leaderboard'
 import { useBattle } from './useBattle'
@@ -90,6 +92,7 @@ function Lobby({
 }) {
   // fără echipă se poate juca doar 1 vs 1
   const [mode, setMode] = useState<Mode>(team ? 'team' : 'solo')
+  const [settings, setSettings] = useState<BattleSettings>(loadBattleSettings)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -109,10 +112,18 @@ function Lobby({
       <header>
         <h1 className="page-title">Battle</h1>
         <p className="mt-2 text-muted">
-          {TOTAL_QUESTIONS} întrebări de trivia, {QUESTION_SECONDS} secunde fiecare. Un răspuns corect dat repede aduce
-          mai multe puncte decât unul dat în ultima secundă.
+          Trivia: un răspuns corect dat repede aduce mai multe puncte decât unul dat în ultima secundă. Runda se
+          încheie când au răspuns toți sau când expiră timpul.
         </p>
       </header>
+
+      <SettingsPicker
+        value={settings}
+        onChange={(s) => {
+          setSettings(s)
+          saveBattleSettings(s)
+        }}
+      />
 
       <div className="grid grid-cols-2 gap-1 rounded-full bg-surface p-1" role="tablist" aria-label="Mod de joc">
         {(['team', 'solo'] as Mode[]).map((m) => (
@@ -136,7 +147,7 @@ function Lobby({
 
       {mode === 'team' ? (
         team ? (
-          <TeamLobby team={team} busy={busy} onChallenge={(t) => run(t.team_id, () => challengeTeam(t))} />
+          <TeamLobby team={team} busy={busy} onChallenge={(t) => run(t.team_id, () => challengeTeam(t, settings))} />
         ) : (
           <div className="flex flex-col gap-4 rounded-[22px] bg-surface p-5">
             <div>
@@ -152,7 +163,7 @@ function Lobby({
           </div>
         )
       ) : (
-        <SoloLobby minor={minor} busy={busy} onChallenge={(p) => run(p.user_id, () => startSoloBattle(p))} />
+        <SoloLobby minor={minor} busy={busy} onChallenge={(p) => run(p.user_id, () => startSoloBattle(p, settings))} />
       )}
 
       <DailyLeaderboardLink />
@@ -162,8 +173,68 @@ function Lobby({
   )
 }
 
-async function challengeTeam(t: TeamMarker): Promise<CurrentBattle> {
-  const battle = await api.challenge(t.team_id)
+/** Cine provoacă alege câte întrebări are battle-ul și câte secunde are fiecare. */
+function SettingsPicker({ value, onChange }: { value: BattleSettings; onChange: (s: BattleSettings) => void }) {
+  return (
+    <section aria-label="Setările provocării" className="flex flex-col gap-4 rounded-[22px] bg-surface p-5">
+      <div>
+        <h2 className="text-lg font-semibold">Setările provocării</h2>
+        <p className="mt-1 text-sm text-muted">Le alegi tu, cel care provoacă. Adversarul le vede înainte să accepte.</p>
+      </div>
+      <Segmented
+        label="Întrebări"
+        options={QUESTION_COUNT_OPTIONS}
+        value={value.total}
+        format={(n) => String(n)}
+        onChange={(total) => onChange({ ...value, total })}
+      />
+      <Segmented
+        label="Timp pe întrebare"
+        options={QUESTION_SECONDS_OPTIONS}
+        value={value.seconds}
+        format={(n) => `${n} s`}
+        onChange={(seconds) => onChange({ ...value, seconds })}
+      />
+    </section>
+  )
+}
+
+function Segmented({
+  label,
+  options,
+  value,
+  format,
+  onChange,
+}: {
+  label: string
+  options: readonly number[]
+  value: number
+  format: (n: number) => string
+  onChange: (n: number) => void
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-col gap-2">
+      <span className="text-sm text-muted">{label}</span>
+      <div className="grid grid-cols-4 gap-1 rounded-full bg-bg p-1">
+        {options.map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={value === n}
+            onClick={() => onChange(n)}
+            className={`min-h-11 rounded-full font-semibold tabular-nums transition-colors ${value === n ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}
+          >
+            {format(n)}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+async function challengeTeam(t: TeamMarker, settings: BattleSettings): Promise<CurrentBattle> {
+  const battle = await api.challenge(t.team_id, settings)
   return {
     battleId: battle.id,
     sentAt: Date.now() + serverClockOffset(),
@@ -428,7 +499,7 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
           <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
             <div
               className="h-full rounded-full bg-accent transition-[width] duration-200 ease-linear"
-              style={{ width: `${(secondsLeft / QUESTION_SECONDS) * 100}%` }}
+              style={{ width: `${(secondsLeft / questionSeconds(battle)) * 100}%` }}
             />
           </div>
           <h2 className="text-2xl font-semibold leading-snug">{question.text}</h2>
@@ -461,7 +532,7 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
           </div>
           {choices[question.idx] !== undefined && (
             <p role="status" className="text-center text-sm text-muted">
-              Răspuns trimis. Vezi dacă e corect când expiră timpul.
+              Răspuns trimis. Vezi dacă e corect când răspund toți sau când expiră timpul.
             </p>
           )}
         </section>

@@ -36,6 +36,7 @@ interface BattleRow {
   status: Battle['status']
   current_q: number
   total_q: number
+  q_seconds: number
   q_ends_at: string | null
   score_a: number
   score_b: number
@@ -45,7 +46,7 @@ interface BattleRow {
 }
 
 const BATTLE_COLS =
-  'id, mode, team_a, team_b, player_a, player_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, winner_player, last_reveal'
+  'id, mode, team_a, team_b, player_a, player_b, status, current_q, total_q, q_seconds, q_ends_at, score_a, score_b, winner, winner_player, last_reveal'
 
 /** Același lucru ca battle_json() din SQL: la 1 vs 1, team_a / team_b / winner sunt jucători. */
 export function rowToBattle(r: BattleRow): Battle {
@@ -57,6 +58,7 @@ export function rowToBattle(r: BattleRow): Battle {
     status: r.status,
     current_q: r.current_q,
     total_q: r.total_q,
+    q_seconds: r.q_seconds,
     q_ends_at: r.q_ends_at,
     score_a: r.score_a,
     score_b: r.score_b,
@@ -91,8 +93,10 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 }
 
 export const battleSupabase: BattleSupabaseApi = {
-  challenge: (teamId) => rpc<Battle>('battle_challenge', { p_team: teamId }),
-  challengePlayer: (userId) => rpc<Battle>('battle_challenge_player', { p_user: userId }),
+  challenge: (teamId, s) =>
+    rpc<Battle>('battle_challenge', { p_team: teamId, p_total: s?.total ?? null, p_seconds: s?.seconds ?? null }),
+  challengePlayer: (userId, s) =>
+    rpc<Battle>('battle_challenge_player', { p_user: userId, p_total: s?.total ?? null, p_seconds: s?.seconds ?? null }),
   respond: (battleId, accept) => rpc<Battle>('battle_respond', { p_battle: battleId, p_accept: accept }),
   getQuestion: (battleId) => rpc<BattleQuestion>('battle_question', { p_battle: battleId }),
   async submitAnswer(battleId, idx, choice) {

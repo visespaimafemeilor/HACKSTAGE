@@ -174,6 +174,6 @@ select pg_temp.call('c9', $$select public.battle_challenge_player('00000000-0000
 select has_function_privilege('authenticated', 'public.battle_busy(uuid[], uuid[])', 'execute') as busy,
        has_function_privilege('authenticated', 'public.battle_my_side(public.battles)', 'execute') as my_side,
        has_function_privilege('authenticated', 'public.battle_pick_rounds(uuid, text, integer)', 'execute') as pick,
-       has_function_privilege('authenticated', 'public.battle_challenge_player(uuid)', 'execute') as challenge_player;
+       has_function_privilege('authenticated', 'public.battle_challenge_player(uuid, integer, integer)', 'execute') as challenge_player;
 
 rollback;
