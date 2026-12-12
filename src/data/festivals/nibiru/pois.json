@@ -1,1 +1,580 @@
-[]
+[
+ {
+  "id": "nibiru-arena",
+  "code": "A",
+  "name": "Nibiru Arena",
+  "category": "stage",
+  "pos": [
+   664,
+   959
+  ]
+ },
+ {
+  "id": "central-stage",
+  "code": "B",
+  "name": "Nibiru Central Stage",
+  "category": "stage",
+  "pos": [
+   1033,
+   404
+  ]
+ },
+ {
+  "id": "beraria-ursus",
+  "code": "C",
+  "name": "Berăria Nibiru by Ursus",
+  "category": "stage",
+  "pos": [
+   182,
+   431
+  ]
+ },
+ {
+  "id": "the-fool",
+  "code": "D",
+  "name": "The Fool Stand-up Comedy",
+  "category": "stage",
+  "pos": [
+   875,
+   769
+  ]
+ },
+ {
+  "id": "hype-play",
+  "code": "E",
+  "name": "Hype Play",
+  "category": "experience",
+  "pos": [
+   932,
+   831
+  ]
+ },
+ {
+  "id": "parc-distractii",
+  "code": "F",
+  "name": "Parc de distracții",
+  "category": "experience",
+  "pos": [
+   359,
+   324
+  ]
+ },
+ {
+  "id": "muzeul-planetelor",
+  "code": "G",
+  "name": "Muzeul Planetelor",
+  "category": "experience",
+  "pos": [
+   458,
+   795
+  ]
+ },
+ {
+  "id": "roata-panoramica",
+  "code": "H",
+  "name": "Roata Panoramică",
+  "category": "experience",
+  "pos": [
+   324,
+   524
+  ]
+ },
+ {
+  "id": "space-theatre",
+  "code": "I",
+  "name": "Nibiru Space Theatre",
+  "category": "experience",
+  "pos": [
+   833,
+   635
+  ]
+ },
+ {
+  "id": "tiroliana-lidl",
+  "code": "J",
+  "name": "Tiroliana Lidl",
+  "category": "experience",
+  "pos": [
+   535,
+   690
+  ]
+ },
+ {
+  "id": "internet-cafe",
+  "code": "K",
+  "name": "Internet Cafe: Arvo Gaming / No Name Lounge",
+  "category": "experience",
+  "pos": [
+   932,
+   617
+  ]
+ },
+ {
+  "id": "expo-reptile",
+  "code": "L",
+  "name": "Expo Reptile",
+  "category": "experience",
+  "pos": [
+   303,
+   650
+  ]
+ },
+ {
+  "id": "soundwaves-tattoo",
+  "code": "M",
+  "name": "Soundwaves Tattoo",
+  "category": "experience",
+  "pos": [
+   970,
+   640
+  ]
+ },
+ {
+  "id": "coafura-afro",
+  "code": "N",
+  "name": "Coafură Afro",
+  "category": "experience",
+  "pos": null
+ },
+ {
+  "id": "teren-baschet",
+  "code": "O",
+  "name": "Teren de baschet by BT",
+  "category": "sport",
+  "pos": [
+   501,
+   486
+  ]
+ },
+ {
+  "id": "terenuri-padel",
+  "code": "P",
+  "name": "Terenuri de padel by Lidl",
+  "category": "sport",
+  "pos": [
+   563,
+   489
+  ]
+ },
+ {
+  "id": "roller-rink",
+  "code": "Q",
+  "name": "Roller rink",
+  "category": "sport",
+  "pos": [
+   167,
+   600
+  ]
+ },
+ {
+  "id": "music-spot-r",
+  "code": "R",
+  "name": "Music spot R",
+  "category": "music_spot",
+  "pos": null
+ },
+ {
+  "id": "music-spot-s",
+  "code": "S",
+  "name": "Music spot S",
+  "category": "music_spot",
+  "pos": [
+   465,
+   364
+  ]
+ },
+ {
+  "id": "the-bus",
+  "code": "T",
+  "name": "The Bus",
+  "category": "music_spot",
+  "pos": [
+   377,
+   597
+  ]
+ },
+ {
+  "id": "piateta-nibiru",
+  "code": "U",
+  "name": "Piațeta Nibiru",
+  "category": "music_spot",
+  "pos": null
+ },
+ {
+  "id": "music-spot-v",
+  "code": "V",
+  "name": "Music spot V",
+  "category": "music_spot",
+  "pos": [
+   793,
+   666
+  ]
+ },
+ {
+  "id": "toalete-vest",
+  "code": null,
+  "name": "Toalete Vest",
+  "category": "toilet",
+  "pos": [
+   90,
+   422
+  ]
+ },
+ {
+  "id": "toalete-nord",
+  "code": null,
+  "name": "Toalete Nord",
+  "category": "toilet",
+  "pos": [
+   868,
+   355
+  ]
+ },
+ {
+  "id": "toalete-sud",
+  "code": null,
+  "name": "Toalete Sud",
+  "category": "toilet",
+  "pos": [
+   783,
+   880
+  ]
+ },
+ {
+  "id": "bilete",
+  "code": null,
+  "name": "Bilete",
+  "category": "tickets",
+  "pos": [
+   212,
+   284
+  ]
+ },
+ {
+  "id": "check-in",
+  "code": null,
+  "name": "Check-in",
+  "category": "checkin",
+  "pos": [
+   240,
+   284
+  ]
+ },
+ {
+  "id": "locker-fanbox",
+  "code": null,
+  "name": "Locker Fanbox",
+  "category": "locker",
+  "pos": [
+   1066,
+   835
+  ]
+ },
+ {
+  "id": "prim-ajutor",
+  "code": null,
+  "name": "Cabina medicală / prim ajutor",
+  "category": "first_aid",
+  "pos": [
+   82,
+   564
+  ]
+ },
+ {
+  "id": "atm",
+  "code": null,
+  "name": "ATM",
+  "category": "atm",
+  "pos": [
+   1035,
+   902
+  ]
+ },
+ {
+  "id": "help-desk",
+  "code": null,
+  "name": "Help desk",
+  "category": "info",
+  "pos": [
+   1028,
+   810
+  ]
+ },
+ {
+  "id": "lidl",
+  "code": null,
+  "name": "Lidl",
+  "category": "shop",
+  "pos": [
+   1155,
+   492
+  ]
+ },
+ {
+  "id": "food-1-american-ice-cream",
+  "code": "1",
+  "name": "American Ice Cream",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-2-eat-more-donuts",
+  "code": "2",
+  "name": "Eat More Donuts",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-3-famous-waffles",
+  "code": "3",
+  "name": "Famous Waffles",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-4-pizza-vibe",
+  "code": "4",
+  "name": "Pizza Vibe",
+  "category": "food",
+  "pos": [
+   646,
+   530
+  ]
+ },
+ {
+  "id": "food-5-mikos-greek-taverna",
+  "code": "5",
+  "name": "Mikos Greek Taverna",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-6-burger-factory",
+  "code": "6",
+  "name": "Burger Factory",
+  "category": "food",
+  "pos": [
+   713,
+   530
+  ]
+ },
+ {
+  "id": "food-8-splendid-chicken",
+  "code": "8",
+  "name": "Splendid Chicken",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-9-cartofisserie",
+  "code": "9",
+  "name": "Cartofisserie",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-10-la-mici",
+  "code": "10",
+  "name": "La Mici",
+  "category": "food",
+  "pos": [
+   770,
+   592
+  ]
+ },
+ {
+  "id": "food-12-the-food-story",
+  "code": "12",
+  "name": "The Food Story",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-13-sea-you-noodles",
+  "code": "13",
+  "name": "Sea You Noodles",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-14-domino-s",
+  "code": "14",
+  "name": "Domino's",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-15-trenta-pizza",
+  "code": "15",
+  "name": "Trenta Pizza",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-16-shaormeria-baneasa",
+  "code": "16",
+  "name": "Shaormeria Băneasa",
+  "category": "food",
+  "pos": [
+   560,
+   362
+  ]
+ },
+ {
+  "id": "food-17-pizza-mafia",
+  "code": "17",
+  "name": "Pizza Mafia",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-18-burgerin",
+  "code": "18",
+  "name": "Burgerin",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-19-dabo",
+  "code": "19",
+  "name": "Dabo",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-20-kfc",
+  "code": "20",
+  "name": "KFC",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-21-taco-bell",
+  "code": "21",
+  "name": "Taco Bell",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-22-cannoletta",
+  "code": "22",
+  "name": "Cannoletta",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-23-macaroni",
+  "code": "23",
+  "name": "Macaroni",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-25-bulevard-doner",
+  "code": "25",
+  "name": "Bulevard Doner",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-26-texas-bbq",
+  "code": "26",
+  "name": "Texas BBQ",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-27-meatino",
+  "code": "27",
+  "name": "Meatino",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-31-pokka-churros",
+  "code": "31",
+  "name": "Pokka Churros",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-33-rush",
+  "code": "33",
+  "name": "Rush",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-35-lotto",
+  "code": "35",
+  "name": "Lotto",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-36-dogz",
+  "code": "36",
+  "name": "Dogz",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-40-galactic-popcorn",
+  "code": "40",
+  "name": "Galactic Popcorn",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-42-gold-baklava",
+  "code": "42",
+  "name": "Gold Baklava",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-45-le-jambon",
+  "code": "45",
+  "name": "Le Jambon",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-47-krust",
+  "code": "47",
+  "name": "Krust",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "food-48-pleskavita",
+  "code": "48",
+  "name": "Pleșkavița",
+  "category": "food",
+  "pos": null
+ },
+ {
+  "id": "bar-50-pick-up-coffee",
+  "code": "50",
+  "name": "Pick Up Coffee",
+  "category": "bar",
+  "pos": [
+   918,
+   412
+  ]
+ },
+ {
+  "id": "bar-54-book-zone-cafenea",
+  "code": "54",
+  "name": "Book Zone + Cafenea",
+  "category": "bar",
+  "pos": null
+ },
+ {
+  "id": "bar-55-domeniile-ostrov",
+  "code": "55",
+  "name": "Domeniile Ostrov",
+  "category": "bar",
+  "pos": null
+ }
+]
