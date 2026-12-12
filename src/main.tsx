@@ -6,6 +6,7 @@ import { ProjectorScreen } from './features/battle/ProjectorScreen'
 import { battleRoutes } from './features/battle/routes'
 import { mapRoutes } from './features/map/routes'
 import { teamRoutes } from './features/team/routes'
+import { messagesRoutes } from './features/messages/routes'
 import { OnboardingRoute, RequireProfile } from './features/user/guards'
 import { userRoutes } from './features/user/routes'
 import { SessionProvider } from './features/user/session'
@@ -13,7 +14,7 @@ import { ThemeProvider } from './components/ThemeProvider'
 import './index.css'
 import { startPwaUpdates } from './lib/pwaUpdate'
 
-const appRoutes = [...mapRoutes, ...teamRoutes, ...battleRoutes, ...userRoutes]
+const appRoutes = [...mapRoutes, ...teamRoutes, ...messagesRoutes, ...battleRoutes, ...userRoutes]
 
 startPwaUpdates()
 

@@ -141,7 +141,7 @@ export function TeammateSheet({
             <>
               <FriendAction profile={profile} busy={busy} act={act} />
               {profile.friend_status === 'friends' && !inChat && (
-                <Button variant="secondary" onClick={() => navigate(`/friends/${profile.user_id}`)}>
+                <Button variant="secondary" onClick={() => navigate(`/messages/${profile.user_id}`)}>
                   Trimite mesaj
                 </Button>
               )}

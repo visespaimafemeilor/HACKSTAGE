@@ -4,16 +4,27 @@ import { Icon } from './icons'
 import { BattleInbox } from '../features/battle/ChallengeModal'
 import festivals from '../features/user/data/festivals.json'
 import { useSession } from '../features/user/session'
+import { InboxProvider, useInbox } from '../features/messages/inbox'
 import type { Festival } from '../types'
 
 const TABS = [
   { to: '/map', label: 'Hartă', icon: 'map' },
   { to: '/team', label: 'Echipă', icon: 'team' },
+  { to: '/messages', label: 'Mesaje', icon: 'chat' },
   { to: '/battle', label: 'Battle', icon: 'battle' },
   { to: '/me', label: 'Profil', icon: 'profile' },
 ] as const
 
 export function AppShell() {
+  return (
+    <InboxProvider>
+      <Shell />
+    </InboxProvider>
+  )
+}
+
+function Shell() {
+  const { total } = useInbox()
   const { pathname } = useLocation()
   const { profile } = useSession()
   const festivalName = (festivals as Festival[]).find((festival) => festival.id === profile?.festival_id)?.name
@@ -57,11 +68,16 @@ export function AppShell() {
               <NavLink
                 to={t.to}
                 className={({ isActive }) =>
-                  `app-tab ${isActive ? 'app-tab-active' : ''}`
+                  `app-tab ${isActive || (t.to === '/messages' && pathname.startsWith('/friends/')) ? 'app-tab-active' : ''}`
                 }
               >
                 <span className="app-tab-icon-wrap">
                   <Icon name={t.icon} className="app-tab-icon" />
+                  {t.to === '/messages' && total > 0 && (
+                    <span className="app-tab-badge" aria-label={`${total} necitite`}>
+                      {total > 9 ? '9+' : total}
+                    </span>
+                  )}
                 </span>
                 {t.label}
               </NavLink>

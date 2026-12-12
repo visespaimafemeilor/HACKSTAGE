@@ -1,4 +1,4 @@
-// Mesaje private cu un prieten (/friends/:userId). Live prin Realtime pe direct_messages (mesajele către
+// Mesaje private cu un prieten (/messages/:userId; vechiul /friends/:userId merge și el). Live prin Realtime pe direct_messages (mesajele către
 // mine), cu re-citire la 10 s ca plasă de siguranță. Doar între prieteni: după ce vă ștergeți din
 // prieteni, serverul nu mai arată conversația.
 
@@ -57,10 +57,10 @@ export function DirectChatScreen() {
     await api.reportUser(member.user_id, `Mesaj privat: ${reason}`)
     await api.removeFriend(member.user_id)
     setReporting(null)
-    navigate('/me', { replace: true })
+    navigate('/messages', { replace: true })
   }
 
-  const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/me'))
+  const back = () => (window.history.length > 1 ? navigate(-1) : navigate('/messages'))
   const name = friend?.display_name ?? ''
   const who = { user_id: userId, display_name: name }
 

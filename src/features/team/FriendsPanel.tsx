@@ -276,7 +276,7 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate(`/friends/${f.user_id}`)}
+                    onClick={() => navigate(`/messages/${f.user_id}`)}
                     className="relative inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line px-3.5 text-sm font-medium hover:bg-surface-2"
                     aria-label={f.unread ? `Mesaje cu ${f.display_name}, ${f.unread} necitite` : `Mesaje cu ${f.display_name}`}
                   >

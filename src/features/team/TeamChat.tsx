@@ -9,6 +9,7 @@ import { api } from '../../services/api'
 import type { Profile, Team, TeamMember, TeamMessage, TeamMessageInput } from '../../types'
 import { ChatBox, MessageAction } from './ChatBox'
 import { canWriteFreeText } from './chat'
+import { useOptionalInbox } from '../messages/inbox'
 
 export function TeamChat({
   team,
@@ -32,6 +33,13 @@ export function TeamChat({
     const t = setInterval(refresh, 10_000)
     return () => clearInterval(t)
   }, [refresh])
+
+  // ce vezi aici nu mai apare ca necitit în Mesaje
+  const markTeamSeen = useOptionalInbox()?.markTeamSeen
+  const last = data.at(-1)?.created_at
+  useEffect(() => {
+    if (markTeamSeen && last) markTeamSeen(team.id, last)
+  }, [markTeamSeen, team.id, last])
 
   async function send(input: TeamMessageInput) {
     const sent = await api.sendTeamMessage(input)
