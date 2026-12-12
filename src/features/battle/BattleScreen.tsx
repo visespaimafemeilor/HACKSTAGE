@@ -20,6 +20,7 @@ import {
   type Opponent,
 } from './currentBattle'
 import { PENDING_SECONDS, QUESTION_SECONDS, TOTAL_QUESTIONS } from './constants'
+import { DailyLeaderboardLink } from './DailyLeaderboard'
 import { Leaderboard } from './Leaderboard'
 import { useBattle } from './useBattle'
 
@@ -153,6 +154,8 @@ function Lobby({
       ) : (
         <SoloLobby minor={minor} busy={busy} onChallenge={(p) => run(p.user_id, () => startSoloBattle(p))} />
       )}
+
+      <DailyLeaderboardLink />
 
       <Leaderboard festival={festival} myTeamId={team?.id ?? null} />
     </div>

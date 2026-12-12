@@ -13,11 +13,12 @@ import { uuid } from '../../lib/uuid'
 import { emitMockChange } from '../../lib/realtime'
 import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type Battle, type BattleMode, type BattleOpponent, type LeaderboardEntry, type LiveBattleSummary, type OpenBattle, type Team } from '../../types'
+import { ApiError, type Battle, type BattleMode, type BattleOpponent, type DailyLeaderboardEntry, type LeaderboardEntry, type LiveBattleSummary, type OpenBattle, type Team } from '../../types'
 import { mapMock, publicTeams } from '../map/api.mock.map'
 import { addTeamScore } from '../team/api.mock.team'
 import { currentProfile } from '../user/api.mock.user'
 import { PENDING_SECONDS, QUESTION_SECONDS, REVEAL_SECONDS, TOTAL_QUESTIONS } from './constants'
+import { festivalDay } from './festivalDay'
 import { z } from 'zod'
 import nibiruQuestions from '../../data/festivals/nibiru/questions.json'
 import { QuestionSchema } from '../../data/schemas'
@@ -35,6 +36,7 @@ export type BattleApi = Pick<
   | 'getIncomingChallenges'
   | 'getOpenBattles'
   | 'getLeaderboard'
+  | 'getDailyLeaderboard'
   | 'getPublicLeaderboard'
   | 'getPublicLiveBattles'
 >
@@ -49,6 +51,14 @@ const QUESTION_BANKS: Record<string, MockQuestion[]> = { nibiru: z.array(Questio
 function questionBank(festivalId: string | undefined): MockQuestion[] {
   return (festivalId && QUESTION_BANKS[festivalId]) || QUESTIONS
 }
+
+/** Clasamentul zilei: primii 50, plus rândul tău dacă ești mai jos (ca pe server). */
+const DAILY_TOP = 50
+/** Jucători simulați pentru clasamentul zilei din mock: toate grupele, ca pe server. */
+const DAILY_PLAYERS = [
+  'Ana', 'Radu', 'Ioana', 'Vlad', 'Mara', 'Dan', 'Ilinca', 'Mihai', 'Teodora', 'Eric', 'Larisa', 'Sara',
+  'Matei', 'Bianca', 'Andrei', 'Irina', 'Luca', 'Daria', 'Tudor', 'Alexia', 'Rareș', 'Ema',
+]
 
 const INTRO_SECONDS = 3 // între „acceptat” și prima întrebare
 const ACCEPT_AFTER_MS = 2500 // echipa de boți acceptă singură (RT-08)
@@ -70,6 +80,8 @@ interface StoredBattle extends Battle {
   my_members: number
   opp_members: number
   answers: Record<number, { choice: number; at: number }> // răspunsurile mele, pe runde
+  my_points?: number // punctele mele (nu ale echipei), pentru clasamentul zilei; lipsă la battle-urile vechi
+  my_correct?: number
 }
 
 // ── utilitare ────────────────────────────────────────────────────────────
@@ -158,7 +170,12 @@ function getBattle(battleId: string): StoredBattle {
 function scoreRound(b: StoredBattle, roundEnd: number) {
   const q = questionBank(b.festival_id)[b.questions[b.current_q]]
   const mine = b.answers[b.current_q]
-  let myTotal = mine ? pointsFor(mine.choice === q.correct, mine.at, roundEnd) : 0
+  const myPoints = mine ? pointsFor(mine.choice === q.correct, mine.at, roundEnd) : 0
+  if (mine) {
+    b.my_points = (b.my_points ?? 0) + myPoints
+    b.my_correct = (b.my_correct ?? 0) + (myPoints > 0 ? 1 : 0)
+  }
+  let myTotal = myPoints
   for (let i = 1; i < b.my_members; i++) myTotal += botPoints(`${b.id}:${b.current_q}:mine:${i}`, BOT_ACCURACY_MINE, roundEnd)
   let oppTotal = 0
   for (let i = 0; i < b.opp_members; i++) oppTotal += botPoints(`${b.id}:${b.current_q}:opp:${i}`, BOT_ACCURACY_OPPONENT, roundEnd)
@@ -420,6 +437,50 @@ export const battleMock: BattleApi = {
     }))
     if (team) rows.push({ team_id: team.id, name: team.name, color: team.color, score: team.score })
     return rows.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+  },
+
+  async getDailyLeaderboard(day) {
+    await delay(80)
+    const me = currentProfile()
+    if (!me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new ApiError('BAD_INPUT', 'Ziua trebuie să fie YYYY-MM-DD.')
+    if (day > festivalDay()) return []
+
+    // jucători simulați (pe server: doar oameni reali, fără boți), cu scor stabil pentru (festival, zi)
+    const rows: Omit<DailyLeaderboardEntry, 'rank'>[] = []
+    for (const name of DAILY_PLAYERS) {
+      const key = `${me.festival_id}:${day}:${name}`
+      if (seeded(`${key}:a`) > 0.75) continue // n-a jucat în ziua asta
+      const battles = 1 + Math.floor(seeded(`${key}:b`) * 5)
+      const correct = Math.round(battles * TOTAL_QUESTIONS * (0.3 + seeded(`${key}:c`) * 0.6))
+      const points = correct * (550 + Math.floor(seeded(`${key}:p`) * 350))
+      rows.push({ user_id: `mock-${name}`, name, points, correct, battles, is_me: false })
+    }
+
+    // eu: punctele mele din battle-urile jucate în ziua asta, la festivalul meu
+    const mineToday = Object.values(loadBattles()).filter(
+      (b) =>
+        b.created_at !== undefined &&
+        festivalDay(b.created_at) === day &&
+        (b.festival_id ?? me.festival_id) === me.festival_id &&
+        Object.keys(b.answers).length > 0,
+    )
+    for (const b of mineToday) advance(b)
+    if (mineToday.length > 0) {
+      rows.push({
+        user_id: me.id,
+        name: me.display_name,
+        points: mineToday.reduce((s, b) => s + (b.my_points ?? 0), 0),
+        correct: mineToday.reduce((s, b) => s + (b.my_correct ?? 0), 0),
+        battles: mineToday.length,
+        is_me: true,
+      })
+    }
+
+    const ranked = rows
+      .sort((a, b) => b.points - a.points || b.correct - a.correct || a.name.localeCompare(b.name))
+      .map((r, i) => ({ ...r, rank: i + 1 }))
+    return ranked.filter((r) => r.rank <= DAILY_TOP || r.is_me)
   },
 
   // ── proiector: fără sesiune; în mock vede echipele de boți și echipa ta, dacă e în aceeași grupă ──
