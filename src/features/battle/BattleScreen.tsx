@@ -194,7 +194,7 @@ function BattleRun({ team, current, onClose }: { team: Team; current: CurrentBat
             <span>
               Întrebarea {question.idx + 1} din {battle.total_q}
             </span>
-            <span className={`font-bold tabular-nums ${secondsLeft <= 5 ? 'text-danger' : 'text-white'}`}>{secondsLeft} s</span>
+            <span className={`font-bold tabular-nums ${secondsLeft <= 5 ? 'text-danger' : 'text-fg'}`}>{secondsLeft} s</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-surface-2">
             <div

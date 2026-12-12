@@ -18,6 +18,7 @@ import { api } from '../../services/api';
 import { toLatLng, type PixelPoint } from '../../lib/mapCoords';
 import { useSession } from '../user/session';
 import { Button } from '../../components/ui';
+import { ThemeToggle } from '../../components/ThemeProvider';
 import type { Team } from '../../types';
 
 const meIcon = divIcon({ html: '<div class="qu-me"></div>', className: 'qu-passthrough', iconSize: [0, 0] });
@@ -118,7 +119,10 @@ export default function MapScreen() {
       <header className="safe-top pointer-events-none absolute inset-x-0 top-0 z-[1000]">
         <div className="pointer-events-auto mx-3 mb-2 flex items-center justify-between rounded-2xl border border-line bg-surface/90 px-4 py-2 shadow-lg backdrop-blur">
           <span className="text-lg font-extrabold">{festival.name}</span>
-          <span className="text-xs text-muted">{me ? `${me.display_name} · ${AGE_LABEL[me.age_group]}` : '…'}</span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted">{me ? `${me.display_name} · ${AGE_LABEL[me.age_group]}` : '…'}</span>
+            <ThemeToggle />
+          </div>
         </div>
         <div className="pointer-events-auto"><LayerToggle layers={layers} onChange={setLayers} teamsAllowed={teamsAllowed} /></div>
         {me && me.age_group === '14_15' && !otherFestival && (

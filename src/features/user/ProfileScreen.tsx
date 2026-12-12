@@ -32,27 +32,36 @@ export function ProfileScreen() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <section className="flex items-center gap-4">
-        <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-2xl font-black">
-          {profile.display_name.slice(0, 1).toUpperCase()}
-        </div>
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-bold">{profile.display_name}</h1>
-          <p className="text-muted">{festival?.name ?? profile.festival_id}</p>
-        </div>
-      </section>
+    <div className="flex flex-col gap-5">
+      <header className="pt-1">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent">Contul tău</p>
+        <h1 className="mt-1 text-3xl font-black tracking-tight">Profil de festival</h1>
+        <p className="mt-1 text-sm text-muted">Detaliile pe care le folosește QueueUp pentru a te conecta.</p>
+      </header>
 
-      <section className="rounded-3xl bg-surface p-4">
-        <div className="flex items-center justify-between">
-          <span className="text-muted">Grupa de vârstă</span>
-          <span className="rounded-full bg-surface-2 px-3 py-1 text-sm font-semibold">
+      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-surface-2 via-surface to-surface p-5 shadow-xl shadow-black/20">
+        <div className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-accent/10 blur-2xl" />
+        <div className="relative flex items-center gap-4">
+          <div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent to-accent-2 text-2xl font-black shadow-lg shadow-accent/20">
+            {profile.display_name.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-xl font-bold">{profile.display_name}</h2>
+            <p className="mt-0.5 truncate text-sm text-muted">{festival?.name ?? profile.festival_id}</p>
+          </div>
+        </div>
+        <div className="relative mt-5 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-ok/10 px-3 py-1.5 text-xs font-semibold text-ok">
+            <span className="h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />
+            Acces prin bilet
+          </span>
+          <span className="rounded-full bg-surface-2 px-3 py-1.5 text-xs font-semibold text-fg/80">
             {AGE_GROUP_LABEL[profile.age_group]}
           </span>
+          <p className="w-full text-xs leading-relaxed text-muted">
+            Vezi și joci doar cu oameni din aceeași grupă de vârstă.
+          </p>
         </div>
-        <p className="mt-2 text-xs text-muted">
-          Calculată din bilet la data festivalului. Vezi și joci doar cu oameni din aceeași grupă.
-        </p>
       </section>
 
       <ErrorText>{error}</ErrorText>
@@ -86,7 +95,7 @@ export function ProfileScreen() {
               value={name}
               maxLength={DISPLAY_NAME_MAX}
               onChange={(e) => setName(e.target.value)}
-              className="min-h-11 w-full rounded-2xl border border-line bg-bg px-4 py-3 text-white focus:border-accent focus:outline-none"
+              className="min-h-11 w-full rounded-2xl border border-line bg-bg px-4 py-3 text-fg focus:border-accent focus:outline-none"
             />
             <div className="flex gap-2">
               <Button type="button" variant="secondary" className="flex-1" onClick={() => setEditing(null)}>

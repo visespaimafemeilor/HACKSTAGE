@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ThemeToggle } from '../../../components/ThemeProvider'
 import { ArtistPicker } from '../ArtistPicker'
 import { Button, ErrorText } from '../../../components/ui'
 import demoTickets from '../data/demo-tickets.json'
@@ -68,13 +69,16 @@ export function Onboarding() {
             Queue<span className="text-accent">Up</span>
           </span>
         )}
-        <div className="ml-auto flex gap-1.5" aria-label={`Pasul ${STEPS.indexOf(step) + 1} din 3`}>
-          {STEPS.map((s, i) => (
-            <span
-              key={s}
-              className={`h-1.5 w-8 rounded-full ${i <= STEPS.indexOf(step) ? 'bg-accent' : 'bg-line'}`}
-            />
-          ))}
+        <div className="ml-auto flex items-center gap-3">
+          <div className="flex gap-1.5" aria-label={`Pasul ${STEPS.indexOf(step) + 1} din 3`}>
+            {STEPS.map((s, i) => (
+              <span
+                key={s}
+                className={`h-1.5 w-8 rounded-full ${i <= STEPS.indexOf(step) ? 'bg-accent' : 'bg-line'}`}
+              />
+            ))}
+          </div>
+          <ThemeToggle />
         </div>
       </header>
 
@@ -99,7 +103,7 @@ export function Onboarding() {
         >
           <h1 className="text-3xl font-bold">Cum să-ți spunem?</h1>
           <p className="mt-2 text-muted">
-            Bilet pentru <span className="text-white">{festivalName(ticket.payload.f)}</span>. Numele îl vede doar
+            Bilet pentru <span className="text-fg">{festivalName(ticket.payload.f)}</span>. Numele îl vede doar
             echipa ta.
           </p>
           <input
@@ -109,7 +113,7 @@ export function Onboarding() {
             maxLength={DISPLAY_NAME_MAX}
             placeholder="Nume sau poreclă"
             autoComplete="nickname"
-            className="mt-8 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-lg text-white placeholder:text-muted focus:border-accent focus:outline-none"
+            className="mt-8 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-lg text-fg placeholder:text-muted focus:border-accent focus:outline-none"
           />
           <p className="mt-2 text-sm text-muted">
             {DISPLAY_NAME_MIN}–{DISPLAY_NAME_MAX} caractere. Nu folosi numele complet.
@@ -184,7 +188,7 @@ function TicketStep({ onTicket, error }: { onTicket: (t: ParsedTicket) => void; 
               onChange={(e) => setPasted(e.target.value)}
               rows={4}
               placeholder="QU1.…"
-              className="w-full rounded-2xl border border-line bg-surface px-4 py-3 font-mono text-sm text-white placeholder:text-muted focus:border-accent focus:outline-none"
+              className="w-full rounded-2xl border border-line bg-surface px-4 py-3 font-mono text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
               style={{ fontSize: 16 }}
             />
             <Button type="submit" disabled={!pasted.trim()}>

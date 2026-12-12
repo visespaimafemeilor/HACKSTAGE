@@ -112,7 +112,7 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
           autoCorrect="off"
           spellCheck={false}
           maxLength={8}
-          className="min-h-11 min-w-0 flex-1 rounded-2xl border border-line bg-bg px-4 py-3 font-mono uppercase text-white placeholder:font-sans placeholder:normal-case focus:border-accent focus:outline-none"
+          className="min-h-11 min-w-0 flex-1 rounded-2xl border border-line bg-bg px-4 py-3 font-mono uppercase text-fg placeholder:font-sans placeholder:normal-case focus:border-accent focus:outline-none"
         />
         <Button type="submit" className="min-h-11 px-4 py-2" loading={adding} disabled={!input.trim()}>
           Adaugă
@@ -171,7 +171,7 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
                   <button
                     type="button"
                     aria-label={`Șterge pe ${f.display_name} din prieteni`}
-                    className="min-h-11 px-2 text-muted active:text-white"
+                    className="min-h-11 px-2 text-muted active:text-fg"
                     disabled={!!busy}
                     onClick={() => remove(f)}
                   >

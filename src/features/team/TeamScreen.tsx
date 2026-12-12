@@ -176,7 +176,7 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
               maxLength={TEAM_NAME_MAX}
               onChange={(e) => setTeamName(e.target.value)}
               placeholder="Numele echipei"
-              className="min-h-11 w-full rounded-2xl border border-line bg-bg px-4 py-3 text-white focus:border-accent focus:outline-none"
+              className="min-h-11 w-full rounded-2xl border border-line bg-bg px-4 py-3 text-fg focus:border-accent focus:outline-none"
             />
             <div className="flex gap-2">
               <Button type="button" variant="secondary" className="flex-1" onClick={() => setCreating(false)}>
@@ -203,7 +203,7 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
         </div>
         {me.is_ghost && (
           <p className="text-sm text-muted">
-            Ești în <b className="text-white">ghost mode</b>, deci nu poți fi pus cu străini.{' '}
+            Ești în <b className="text-fg">ghost mode</b>, deci nu poți fi pus cu străini.{' '}
             <Link to="/me" className="text-accent">
               Dezactivează-l din „Eu”
             </Link>
@@ -326,7 +326,7 @@ function TeamView({
             {team.common_artists.map((a) => (
               <span
                 key={a}
-                className={`rounded-full px-3 py-1.5 text-sm ${mine.has(a) ? 'bg-accent/20 text-white' : 'bg-surface-2 text-muted'}`}
+                className={`rounded-full px-3 py-1.5 text-sm ${mine.has(a) ? 'bg-accent/20 text-fg' : 'bg-surface-2 text-muted'}`}
               >
                 {a}
               </span>
@@ -366,7 +366,7 @@ function TeamView({
                 {!isMe && (
                   <button
                     type="button"
-                    className="min-h-11 px-2 text-sm text-muted active:text-white"
+                    className="min-h-11 px-2 text-sm text-muted active:text-fg"
                     onClick={() => setReporting(m)}
                   >
                     Raportează

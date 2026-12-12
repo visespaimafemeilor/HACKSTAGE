@@ -50,7 +50,7 @@ export function ArtistPicker({ value, onChange }: { value: string[]; onChange: (
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Caută un artist"
-        className="min-h-11 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-white placeholder:text-muted focus:border-accent focus:outline-none"
+        className="min-h-11 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-fg placeholder:text-muted focus:border-accent focus:outline-none"
       />
 
       {full && <p className="text-sm text-accent-2">Ai ales {ARTISTS_MAX} artiști. Scoate unul ca să adaugi altul.</p>}

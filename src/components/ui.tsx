@@ -4,8 +4,8 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-accent text-white active:brightness-90 disabled:opacity-40',
-  secondary: 'bg-surface-2 text-white border border-line active:bg-line disabled:opacity-40',
-  ghost: 'text-muted active:text-white disabled:opacity-40',
+  secondary: 'bg-surface-2 text-fg border border-line active:bg-line disabled:opacity-40',
+  ghost: 'text-muted active:text-fg disabled:opacity-40',
   danger: 'bg-transparent text-danger border border-danger/40 active:bg-danger/10',
 }
 
@@ -51,7 +51,7 @@ export function Chip({
       onClick={onClick}
       aria-pressed={!!selected}
       className={`min-h-11 rounded-full border px-4 text-[15px] transition ${
-        selected ? 'border-accent bg-accent/20 text-white' : 'border-line bg-surface text-muted active:bg-surface-2'
+        selected ? 'border-accent bg-accent/20 text-fg' : 'border-line bg-surface text-muted active:bg-surface-2'
       }`}
     >
       {children}

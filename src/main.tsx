@@ -8,30 +8,33 @@ import { teamRoutes } from './features/team/routes'
 import { OnboardingRoute, RequireProfile } from './features/user/guards'
 import { userRoutes } from './features/user/routes'
 import { SessionProvider } from './features/user/session'
+import { ThemeProvider } from './components/ThemeProvider'
 import './index.css'
 
 const appRoutes = [...mapRoutes, ...teamRoutes, ...battleRoutes, ...userRoutes]
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <SessionProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/onboarding" element={<OnboardingRoute />} />
-          <Route
-            element={
-              <RequireProfile>
-                <AppShell />
-              </RequireProfile>
-            }
-          >
-            {appRoutes.map((r) => (
-              <Route key={r.path} path={r.path} element={r.element} />
-            ))}
-          </Route>
-          <Route path="*" element={<Navigate to="/me" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </SessionProvider>
+    <ThemeProvider>
+      <SessionProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/onboarding" element={<OnboardingRoute />} />
+            <Route
+              element={
+                <RequireProfile>
+                  <AppShell />
+                </RequireProfile>
+              }
+            >
+              {appRoutes.map((r) => (
+                <Route key={r.path} path={r.path} element={r.element} />
+              ))}
+            </Route>
+            <Route path="*" element={<Navigate to="/me" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </SessionProvider>
+    </ThemeProvider>
   </StrictMode>,
 )
