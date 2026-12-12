@@ -8,9 +8,9 @@ import { api } from '../../services/api'
 import type { PlayerMarker, Team, TeamMarker } from '../../types'
 import { useTeam } from '../team/useTeam'
 import { useSession } from '../user/session'
+import { Avatar } from '../user/Avatar'
 import {
   loadCurrentBattle,
-  playerLabel,
   saveCurrentBattle,
   startSoloBattle,
   type CurrentBattle,
@@ -23,6 +23,8 @@ import { useBattle } from './useBattle'
 interface Side {
   name: string
   color: string
+  /** 1 vs 1: poza ta, dacă ai */
+  avatar?: string | null
 }
 
 const LETTERS = ['A', 'B', 'C', 'D']
@@ -48,7 +50,9 @@ export function BattleScreen() {
   if (current) {
     const solo = current.opponent.mode === 'solo'
     const mySideId = solo ? profile.id : team!.id
-    const me: Side = solo ? { name: 'Tu', color: '#ffffff' } : { name: team!.name, color: team!.color }
+    const me: Side = solo
+      ? { name: 'Tu', color: '#ffffff', avatar: profile.avatar_url ?? null }
+      : { name: team!.name, color: team!.color }
     return <BattleRun key={current.battleId} me={me} mySideId={mySideId} current={current} onClose={() => open(null)} />
   }
 
@@ -212,11 +216,9 @@ function SoloLobby({ minor, busy, onChallenge }: { minor: boolean; busy: string 
         {players?.length === 0 && <p className="text-muted">Nu e încă niciun jucător solo de provocat.</p>}
         {players?.map((p) => (
           <div key={p.user_id} className="flex items-center gap-3 rounded-3xl bg-surface p-3 pl-4">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-[3px] border-accent bg-white text-xs font-bold text-bg" aria-hidden>
-              1
-            </span>
+            <Avatar name={p.name} url={p.avatar_url} size={40} className="border-2 border-accent" />
             <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold">{playerLabel(p)}</div>
+              <div className="truncate font-semibold">{p.name}</div>
               <div className="text-sm text-muted">
                 {p.common > 0 ? `${p.common} ${p.common === 1 ? 'artist comun' : 'artiști comuni'}` : 'niciun artist comun'}
               </div>
@@ -229,7 +231,7 @@ function SoloLobby({ minor, busy, onChallenge }: { minor: boolean; busy: string 
       </section>
 
       <p className="text-center text-xs text-muted">
-        Jucătorii solo apar cu codul lor, nu cu numele. 1 vs 1 nu intră în scorul echipei.
+        1 vs 1 nu intră în scorul echipei.
       </p>
     </>
   )
@@ -368,7 +370,11 @@ function Scoreboard({ me, opp, myScore, oppScore }: { me: Side; opp: Opponent; m
     <section className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-3xl bg-surface p-4">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: me.color }} aria-hidden />
+          {opp.mode === 'solo' ? (
+            <Avatar name={me.name} url={me.avatar} size={24} />
+          ) : (
+            <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: me.color }} aria-hidden />
+          )}
           <span className="truncate text-sm text-muted">{me.name}</span>
         </div>
         <div className="text-3xl font-black tabular-nums">{myScore}</div>
@@ -377,7 +383,11 @@ function Scoreboard({ me, opp, myScore, oppScore }: { me: Side; opp: Opponent; m
       <div className="min-w-0 text-right">
         <div className="flex items-center justify-end gap-2">
           <span className="truncate text-sm text-muted">{opp.name}</span>
-          <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: opp.color }} aria-hidden />
+          {opp.mode === 'solo' ? (
+            <Avatar name={opp.name} url={opp.avatar} size={24} />
+          ) : (
+            <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: opp.color }} aria-hidden />
+          )}
         </div>
         <div className="text-3xl font-black tabular-nums">{oppScore}</div>
       </div>

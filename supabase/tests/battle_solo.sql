@@ -80,10 +80,10 @@ create function pg_temp.u(x text) returns uuid language sql as $$ select ('00000
 \echo '=== HARTĂ: player_markers ==='
 \echo '--- Ana (16_17) vede: Bot Ion. Nu pe ea, nu pe cei din echipă, 18+, ghost, 14–15, Beach sau fără poziție'
 select pg_temp.markers('c1') as ana_vede;
-\echo '--- poziția e anchor-ul cozii (100, 316), nu punctul exact; alias-ul nu e numele'
-select bool_and(x = 100 and y = 316) as la_anchor, bool_and(alias ~ '^QU-[2-9A-HJ-NP-Z]{4}$') as alias_e_cod,
-       bool_and(alias = public.friend_code(user_id)) as alias_stabil
-from (select (m ->> 'x')::int x, (m ->> 'y')::int y, m ->> 'alias' alias, pg_temp.u('c3') user_id
+\echo '--- poziția e anchor-ul cozii (100, 316), nu punctul exact; apare cu numele ales (fără poză: null)'
+select bool_and(x = 100 and y = 316) as la_anchor, bool_and(name = 'Bot Ion') as nume_ales,
+       bool_and(avatar_path is null) as fara_poza
+from (select (m ->> 'x')::int x, (m ->> 'y')::int y, m ->> 'name' name, m ->> 'avatar_path' avatar_path
       from jsonb_array_elements(pg_temp.markers('c1')) m) s;
 \echo '--- artiști comuni Ana–Bot Ion: Ian, Inna = 2'
 select (pg_temp.markers('c1') -> 0 ->> 'common')::int as comuni;

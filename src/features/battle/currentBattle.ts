@@ -15,6 +15,8 @@ export interface Opponent {
   color: string
   size: number
   mode: BattleMode
+  /** 1 vs 1: poza adversarului, dacă are */
+  avatar?: string | null
 }
 
 export interface CurrentBattle {
@@ -29,7 +31,7 @@ export function loadCurrentBattle(): CurrentBattle | null {
   if (!c) return null
   // forma veche (doar echipe): opponent.team_id
   const o = c.opponent
-  return { battleId: c.battleId, opponent: { id: o.id ?? o.team_id ?? '', name: o.name ?? '', color: o.color ?? SOLO_COLOR, size: o.size ?? 1, mode: o.mode ?? 'team' } }
+  return { battleId: c.battleId, opponent: { id: o.id ?? o.team_id ?? '', name: o.name ?? '', color: o.color ?? SOLO_COLOR, size: o.size ?? 1, mode: o.mode ?? 'team', avatar: o.avatar ?? null } }
 }
 
 export function saveCurrentBattle(c: CurrentBattle | null) {
@@ -37,14 +39,14 @@ export function saveCurrentBattle(c: CurrentBattle | null) {
   else localStorage.removeItem(CURRENT_KEY)
 }
 
-export const playerLabel = (p: Pick<PlayerMarker, 'alias'>) => `Jucător ${p.alias}`
+
 
 /** 1 vs 1: trimite provocarea și o face battle-ul curent (ecranul Battle o deschide). */
 export async function startSoloBattle(p: PlayerMarker): Promise<CurrentBattle> {
   const battle = await api.challengePlayer(p.user_id)
   const c: CurrentBattle = {
     battleId: battle.id,
-    opponent: { id: p.user_id, name: playerLabel(p), color: SOLO_COLOR, size: 1, mode: 'solo' },
+    opponent: { id: p.user_id, name: p.name, avatar: p.avatar_url, color: SOLO_COLOR, size: 1, mode: 'solo' },
   }
   saveCurrentBattle(c)
   return c

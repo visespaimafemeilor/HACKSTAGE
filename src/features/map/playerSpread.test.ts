@@ -4,7 +4,7 @@ import type { PlayerMarker } from '../../types';
 import { PLAYER_RING, spreadPlayers } from './playerSpread';
 
 const queue = { id: 'q1', anchor: [100, 200] } as unknown as Queue;
-const player = (id: string): PlayerMarker => ({ user_id: id, alias: id, queue_id: 'q1', x: 100, y: 200, common: 0 });
+const player = (id: string): PlayerMarker => ({ user_id: id, name: id, avatar_url: null, queue_id: 'q1', x: 100, y: 200, common: 0 });
 
 describe('spreadPlayers', () => {
   it('pune jucătorii din aceeași coadă pe un cerc în jurul anchor-ului, nu în punctul exact', () => {

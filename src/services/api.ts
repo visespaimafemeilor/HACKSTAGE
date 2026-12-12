@@ -27,6 +27,9 @@ export interface Api {
   claimTicket(req: ClaimTicketRequest): Promise<Profile>
   /** Doar display_name, artists, is_ghost. */
   updateProfile(patch: ProfilePatch): Promise<Profile>
+  /** Poza de profil (opțională). Clientul o micșorează înainte (JPEG pătrat, max 256 px). */
+  setAvatar(image: Blob): Promise<Profile>
+  removeAvatar(): Promise<Profile>
   signOut(): Promise<void>
 
   // ── hartă (FE-05/06, BE-05) ─────────────────────────────────────────

@@ -21,7 +21,8 @@ import { toLatLng, type PixelPoint } from '../../lib/mapCoords';
 import { useSession } from '../user/session';
 import { Button } from '../../components/ui';
 import type { PlayerMarker, Team } from '../../types';
-import { playerLabel, startSoloBattle } from '../battle/currentBattle';
+import { startSoloBattle } from '../battle/currentBattle';
+import { Avatar } from '../user/Avatar';
 
 const meIcon = divIcon({ html: '<div class="qu-me"></div>', className: 'qu-passthrough', iconSize: [0, 0] });
 const AGE_LABEL = { '14_15': '14–15', '16_17': '16–17', '18_plus': '18+' } as const;
@@ -192,16 +193,15 @@ export default function MapScreen() {
         {player && (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border-[3px] border-accent bg-white font-bold text-bg">1</span>
-              <div>
-                <h2 className="text-xl font-bold leading-tight">{playerLabel(player)}</h2>
+              <Avatar name={player.name} url={player.avatar_url} size={56} className="border-[3px] border-accent" />
+              <div className="min-w-0">
+                <h2 className="truncate text-xl font-bold leading-tight">{player.name}</h2>
                 <p className="text-sm text-muted">
                   Joacă singur la {queues.find((q) => q.id === player.queue_id)?.name ?? 'coadă'}
                   {player.common > 0 ? ` · ${player.common} ${player.common === 1 ? 'artist comun' : 'artiști comuni'}` : ''}
                 </p>
               </div>
             </div>
-            <p className="text-sm text-muted">Numele se vede doar în echipă, așa că jucătorii solo apar cu codul lor.</p>
             <Button onClick={challengePlayer} loading={challenging} className="w-full">Provoacă la 1 vs 1</Button>
           </div>
         )}

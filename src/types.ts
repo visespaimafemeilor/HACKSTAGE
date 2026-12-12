@@ -18,6 +18,8 @@ export interface Profile {
   festival_id: FestivalId
   artists: string[]
   is_ghost: boolean
+  /** Poza de profil, dacă și-a pus una (opțională). Se schimbă doar prin setAvatar / removeAvatar. */
+  avatar_url?: string | null
 }
 
 /** Singurele câmpuri pe care utilizatorul le poate schimba (grant update pe profiles). */
@@ -86,12 +88,15 @@ export interface TeamMarker {
 /**
  * Un jucător fără echipă, pe hartă. Poziția NU e cea exactă: e centrul (anchor-ul) cozii în care stă,
  * ca regula „fără poziții exacte” din plan să rămână valabilă. Apar doar jucători din festivalul și
- * grupa ta, fără ghost mode, niciodată de 14–15 ani. Numele nu se arată (îl vede doar echipa), deci
- * jucătorul apare cu un alias (codul lui de prieten, ex. QU-7K3F).
+ * grupa ta, fără ghost mode, niciodată de 14–15 ani. Apare cu numele ales de el la onboarding și cu
+ * poza de profil, dacă și-a pus una.
  */
 export interface PlayerMarker {
   user_id: string
-  alias: string
+  /** numele afișat (display_name), ales de jucător */
+  name: string
+  /** poza de profil sau null (atunci UI-ul arată inițiala) */
+  avatar_url: string | null
   queue_id: string
   x: number
   y: number

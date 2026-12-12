@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArtistPicker } from './ArtistPicker'
+import { Avatar } from './Avatar'
+import { resizeAvatar } from './avatarImage'
 import { Button, ErrorText, Toggle } from '../../components/ui'
 import festivals from './data/festivals.json'
 import { useSession } from './session'
@@ -14,6 +16,8 @@ export function ProfileScreen() {
   const [artists, setArtists] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
 
   if (!profile) return null
   const festival = (festivals as Festival[]).find((f) => f.id === profile.festival_id)
@@ -31,12 +35,37 @@ export function ProfileScreen() {
     }
   }
 
+  /** Poza: o micșorăm pe telefon (256 px, fără EXIF), apoi o trimitem. */
+  async function changePhoto(file: File | undefined) {
+    if (!file) return
+    setPhotoBusy(true)
+    setError(null)
+    try {
+      setProfile(await api.setAvatar(await resizeAvatar(file)))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Nu am putut salva poza.')
+    } finally {
+      setPhotoBusy(false)
+      if (fileInput.current) fileInput.current.value = ''
+    }
+  }
+
+  async function removePhoto() {
+    setPhotoBusy(true)
+    setError(null)
+    try {
+      setProfile(await api.removeAvatar())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Nu am putut șterge poza.')
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <section className="flex items-center gap-4">
-        <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-2xl font-black">
-          {profile.display_name.slice(0, 1).toUpperCase()}
-        </div>
+        <Avatar name={profile.display_name} url={profile.avatar_url} size={64} />
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-bold">{profile.display_name}</h1>
           <p className="text-muted">{festival?.name ?? profile.festival_id}</p>
@@ -56,6 +85,31 @@ export function ProfileScreen() {
       </section>
 
       <ErrorText>{error}</ErrorText>
+
+      <section className="rounded-3xl bg-surface p-4">
+        <h2 className="font-semibold">Poza de profil</h2>
+        <p className="mt-1 text-sm text-muted">
+          Opțională. O văd echipa ta și, dacă joci singur, ceilalți din grupa ta pe hartă și în 1 vs 1. Pune o poză
+          cu care ești ok să te vadă oameni noi.
+        </p>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => changePhoto(e.target.files?.[0])}
+        />
+        <div className="mt-3 flex gap-2">
+          <Button className="flex-1" loading={photoBusy} onClick={() => fileInput.current?.click()}>
+            {profile.avatar_url ? 'Schimbă poza' : 'Adaugă poză'}
+          </Button>
+          {profile.avatar_url && (
+            <Button variant="secondary" className="flex-1" disabled={photoBusy} onClick={removePhoto}>
+              Șterge poza
+            </Button>
+          )}
+        </div>
+      </section>
 
       <section className="rounded-3xl bg-surface p-4">
         <div className="flex items-center justify-between">

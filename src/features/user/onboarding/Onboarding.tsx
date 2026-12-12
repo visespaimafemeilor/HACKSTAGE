@@ -99,8 +99,8 @@ export function Onboarding() {
         >
           <h1 className="text-3xl font-bold">Cum să-ți spunem?</h1>
           <p className="mt-2 text-muted">
-            Bilet pentru <span className="text-white">{festivalName(ticket.payload.f)}</span>. Numele îl vede doar
-            echipa ta.
+            Bilet pentru <span className="text-white">{festivalName(ticket.payload.f)}</span>. Numele îl vede echipa
+            ta și, dacă joci singur, ceilalți din grupa ta de vârstă.
           </p>
           <input
             autoFocus
