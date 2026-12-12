@@ -10,6 +10,16 @@ cp .env.example .env   # VITE_USE_MOCKS=true până la BE-08
 npm run dev            # http://localhost:5173 (și pe IP-ul din rețea, pentru telefon)
 ```
 
+### În Docker
+
+Construiește aplicația și o servește cu nginx, ca în producție (cu rutele SPA și cache corect pentru PWA):
+
+```bash
+docker compose up --build    # http://localhost:8080
+```
+
+Variabilele `VITE_*` intră în bundle la build: se schimbă în `docker-compose.yml`, la `args`.
+
 ## Structură
 
 Fiecare parte a aplicației are folderul ei în `src/features/`. Lucrați în folderul vostru ca să nu
