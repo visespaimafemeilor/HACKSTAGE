@@ -60,3 +60,50 @@ npm run tickets
 
 Fără `TICKET_SECRET` în `.env`, biletele se semnează cu secretul mock-ului. Pentru backend-ul real pune în
 `.env` același `TICKET_SECRET` ca în Edge Function `claim-ticket` și rulează din nou comanda.
+
+## Online, de pe telefoane (Supabase cloud + Vercel)
+
+Ca să deschideți aplicația de pe iPhone-uri, de pe orice rețea, cu HTTPS (merge și camera pentru QR).
+
+**1. Supabase (o singură dată)**
+
+1. Creează un proiect pe [supabase.com](https://supabase.com) (planul gratuit ajunge). Notează *Project ref* (din URL) și parola bazei de date.
+2. În terminal:
+   ```bash
+   supabase login
+   supabase link --project-ref <project-ref>
+   ```
+3. Un secret NOU pentru bilete (nu `queueup-dev-secret`, care e public în repo). Pune-l în `.env` la `TICKET_SECRET=` și în
+   fișierul de secrete pentru funcții, împreună cu cheia Gemini:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+4. Baza de date, configurarea (login anonim) și funcțiile:
+   ```bash
+   supabase db push --include-seed
+   supabase config push
+   supabase secrets set --env-file <fișier cu TICKET_SECRET și GEMINI_API_KEY>
+   supabase functions deploy claim-ticket icebreaker
+   ```
+
+**2. Bilete pentru echipă**
+
+`npm run tickets` cu secretul nou în `.env` face biletele `NB-ECH1` … `NB-ECH6` (Nibiru, 18+, aceeași grupă) în `tickets/`.
+Deschide `tickets/index.html` pe laptop și scanați fiecare alt QR din aplicație. Același bilet pe alt telefon mută contul.
+Lista „Bilet demo” rămâne cea de mock (se rescrie doar cu secretul de dezvoltare).
+
+**3. Vercel**
+
+Importă repo-ul de GitHub pe [vercel.com](https://vercel.com) (branch `dev`), cu variabilele:
+
+| Variabilă | Valoare |
+| --- | --- |
+| `VITE_USE_MOCKS` | `false` |
+| `VITE_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| `VITE_SUPABASE_ANON_KEY` | cheia *anon / publishable* din Supabase → Project Settings → API |
+| `VITE_DEMO_TICKETS` | `false` (biletele demo nu sunt semnate cu secretul nou) |
+
+`vercel.json` trimite toate rutele la `index.html`. După fiecare push pe `dev`, Vercel publică din nou.
+
+**Pe hartă:** îți tragi punctul în coada în care stai, apoi „Găsește echipă”. Ca să ajungeți în aceeași echipă, stați la
+aceeași coadă fără boți de 18+ (de ex. Roata Panoramică). Colegii de echipă apar ca puncte cu nume; ghost mode te ascunde.

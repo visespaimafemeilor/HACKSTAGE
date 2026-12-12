@@ -1,5 +1,5 @@
 // Battle pe Supabase (RT-01..06): aceleași metode și aceleași erori ca api.mock.battle.ts.
-// - logica (provocare, răspuns, punctaj, rundele) prin RPC-urile din supabase/migrations/2026121219*_battle*.sql;
+// - logica (provocare, răspuns, punctaj, rundele) prin RPC-urile din supabase/migrations/2026121220*_battle*.sql;
 // - citirile pentru realtime (getBattle, getIncomingChallenges) direct din tabelul battles, prin RLS
 //   „my battles”: battle-urile echipei tale sau cele 1 vs 1 în care joci. useLiveBattle le re-citește
 //   la fiecare eveniment Postgres Changes.

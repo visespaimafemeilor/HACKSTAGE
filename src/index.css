@@ -273,4 +273,16 @@ select {
   width: 18px; height: 18px; border-radius: 999px; background: #2563eb; border: 3px solid #fff;
   box-shadow: 0 0 0 6px rgba(37,99,235,.25), 0 1px 4px rgba(0,0,0,.4);
 }
+/* markerul „tu” care se trage cu degetul: zonă de atingere de 44px în jurul punctului */
+.qu-me-drag { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
+.qu-me-drag .qu-me { transform: none; }
+.qu-me-drag.draft .qu-me { background: #f59e0b; box-shadow: 0 0 0 8px rgba(245,158,11,.3), 0 1px 4px rgba(0,0,0,.4); animation: qu-pulse 1.6s infinite; }
+.leaflet-dragging .qu-me-drag { cursor: grabbing; }
+/* colegii de echipă: punct în culoarea echipei + numele deasupra */
+.qu-mate { transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.qu-mate-name {
+  white-space: nowrap; font-size: 11px; font-weight: 700; line-height: 1; padding: 3px 6px; border-radius: 999px;
+  color: #fff; background: var(--mate); box-shadow: 0 1px 3px rgba(0,0,0,.35);
+}
+.qu-mate-dot { width: 14px; height: 14px; border-radius: 999px; background: var(--mate); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 @keyframes qu-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,255,255,.5); } 50% { box-shadow: 0 0 0 8px rgba(255,255,255,0); } }

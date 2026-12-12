@@ -11,7 +11,7 @@
 --     oameni reali) primește un răspuns: corect cu probabilitatea 60%, dat după 2–13 s.
 --     Răspunsul e determinist pentru (battle, rundă, bot), deci orice telefon ar calcula același scor.
 --
--- Depinde de 20261212190200_battle_play.sql (înlocuiește battle_next).
+-- Depinde de 20261212200200_battle_play.sql (înlocuiește battle_next).
 
 /** După cât timp acceptă o echipă de boți. */
 create or replace function public.battle_bot_accept_after() returns interval
@@ -78,7 +78,7 @@ begin
 end $$;
 
 -- ─── battle_next, cu boți ────────────────────────────────────────────────
--- La fel ca în 20261212190200_battle_play.sql, plus:
+-- La fel ca în 20261212200200_battle_play.sql, plus:
 --   (1) o echipă de boți acceptă singură o provocare după 2,5 s;
 --   (2) înainte de punctarea unei runde, boții își primesc răspunsurile.
 create or replace function public.battle_next(p_battle uuid)

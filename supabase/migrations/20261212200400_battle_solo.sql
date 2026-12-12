@@ -11,7 +11,7 @@
 --   - player_markers(): jucătorii fără echipă din grupa ta, fără ghost, niciodată 14–15, la anchor-ul
 --     cozii (NU poziția exactă), cu alias (cod de prieten) în loc de nume.
 --
--- Depinde de 20261212190300_battle_bots.sql și 20261212140000_map.sql. Înlocuiește funcțiile de battle.
+-- Depinde de 20261212200300_battle_bots.sql și 20261212140000_map.sql. Înlocuiește funcțiile de battle.
 
 -- ─── schema ──────────────────────────────────────────────────────────────
 alter table public.battles

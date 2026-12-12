@@ -8,7 +8,7 @@
 -- - player_markers() trimite acum numele (display_name) și poza, în loc de codul QU-XXXX.
 --   Regulile de vizibilitate rămân: aceeași grupă și același festival, fără ghost, niciodată 14–15.
 --
--- Depinde de 20261212190400_battle_solo.sql (player_markers).
+-- Depinde de 20261212200400_battle_solo.sql (player_markers).
 
 -- ─── profil ──────────────────────────────────────────────────────────────
 alter table public.profiles

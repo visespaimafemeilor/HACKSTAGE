@@ -4,9 +4,9 @@ import { supabase } from '../../lib/supabase'
 import type { Api } from '../../services/api'
 import { toApiError } from '../../services/supabase-errors'
 import { avatarUrl } from '../user/api.supabase.user'
-import { ApiError, type PlayerMarker, type QueueDensity, type TeamMarker } from '../../types'
+import { ApiError, type MemberPosition, type PlayerMarker, type QueueDensity, type TeamMarker } from '../../types'
 
-export type MapApi = Pick<Api, 'joinQueue' | 'getQueueDensity' | 'getTeamMarkers' | 'getPlayerMarkers'>
+export type MapApi = Pick<Api, 'joinQueue' | 'getQueueDensity' | 'getTeamMarkers' | 'getPlayerMarkers' | 'getTeammatePositions'>
 
 /** Festivalul profilului curent (contractul nu-l primește ca parametru). Cache per utilizator. */
 let cached: { uid: string; festival: string } | null = null
@@ -52,7 +52,7 @@ export const mapSupabase: MapApi = {
     }))
   },
 
-  // jucătorii solo: la anchor-ul cozii, cu numele și poza lor (vezi player_markers în 20261212190500_avatars.sql)
+  // jucătorii solo: la anchor-ul cozii, cu numele și poza lor (vezi player_markers în 20261212200500_avatars.sql)
   async getPlayerMarkers() {
     const festival = await myFestival()
     const { data, error } = await supabase().rpc('player_markers', { p_festival: festival })
@@ -66,6 +66,19 @@ export const mapSupabase: MapApi = {
       x: p.x,
       y: p.y,
       common: p.common,
+    }))
+  },
+
+  async getTeammatePositions() {
+    const { data, error } = await supabase().rpc('teammate_positions')
+    if (error) throw toApiError(error)
+    return ((data ?? []) as MemberPosition[]).map((m) => ({
+      user_id: m.user_id,
+      display_name: m.display_name,
+      queue_id: m.queue_id,
+      x: m.x,
+      y: m.y,
+      is_me: m.is_me,
     }))
   },
 }

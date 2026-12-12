@@ -38,7 +38,29 @@ async function requireUid(): Promise<string> {
 async function fetchMyTeam(): Promise<Team | null> {
   const { data, error } = await supabase().rpc('get_my_team')
   if (error) throw toApiError(error)
-  return toTeam(data)
+  return requestIcebreaker(toTeam(data))
+}
+
+// Echipele pentru care am cerut deja icebreaker-ul în sesiunea asta (o singură cerere per echipă).
+const icebreakerRequested = new Set<string>()
+
+/**
+ * Dacă echipa n-are încă icebreaker, cere-l de la Edge Function icebreaker (PA-03), fără să aștepți.
+ * Funcția îl generează (LLM, cu template de rezervă) și îl salvează în teams.icebreaker; update-ul pe
+ * rândul din teams ajunge la toți membrii prin realtime (useTeam), deci nu folosim răspunsul aici.
+ * Dacă mai mulți membri cer în același timp, serverul păstrează primul text (cache în teams.icebreaker).
+ */
+function requestIcebreaker(team: Team | null): Team | null {
+  if (team && !team.icebreaker && !icebreakerRequested.has(team.id)) {
+    icebreakerRequested.add(team.id)
+    supabase()
+      .functions.invoke('icebreaker', { body: { teamId: team.id } })
+      .then(({ error }) => {
+        // la eroare se poate încerca din nou la următoarea citire a echipei
+        if (error) icebreakerRequested.delete(team.id)
+      })
+  }
+  return team
 }
 
 /** Normalizează jsonb-ul întors de server la forma Team (câmpurile lipsă primesc valorile implicite). */
@@ -67,7 +89,7 @@ export const teamSupabase: TeamSupabaseApi = {
   async findTeam() {
     const { data, error } = await supabase().rpc('match_queue')
     if (error) throw toApiError(error)
-    return toTeam(data)
+    return requestIcebreaker(toTeam(data))
   },
 
   async getMyTeam() {

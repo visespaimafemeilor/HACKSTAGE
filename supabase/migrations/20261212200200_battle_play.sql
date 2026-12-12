@@ -9,7 +9,7 @@
 -- deja avansată și doar întorc battle-ul. Dacă telefoanele au stat închise, battle_next recuperează
 -- toate rundele expirate, în ordine.
 --
--- Depinde de 20261212190100_battle_challenge.sql.
+-- Depinde de 20261212200100_battle_challenge.sql.
 
 /** Toleranță pentru latența rețelei: un răspuns trimis în ultima clipă mai e primit 300 ms. */
 create or replace function public.battle_answer_grace() returns interval

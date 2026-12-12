@@ -14,3 +14,8 @@ export function useTeamMarkers(enabled: boolean) {
 export function usePlayerMarkers(enabled: boolean) {
   return usePolling(() => api.getPlayerMarkers(), MAP_POLL_MS, enabled);
 }
+
+/** Eu + colegii de echipă; mai des decât restul, ca să vă vedeți mișcându-vă. */
+export function useTeammatePositions(enabled: boolean) {
+  return usePolling(() => api.getTeammatePositions(), 5_000, enabled);
+}

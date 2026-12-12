@@ -5,7 +5,7 @@
 -- Erorile: raise exception using message = '<COD din contract>', detail = '<text pentru utilizator>'
 -- (aceeași convenție ca claim_ticket; aplicația le transformă în ApiError în supabase-errors.ts).
 --
--- Depinde de 20261212190000_battles.sql.
+-- Depinde de 20261212200000_battles.sql.
 
 -- ─── ritmul jocului (aceleași valori ca src/features/battle/constants.ts și mock-ul) ───
 create or replace function public.battle_question_seconds() returns integer

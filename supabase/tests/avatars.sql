@@ -1,4 +1,4 @@
--- Teste pentru poza de profil și numele jucătorilor solo (20261212190500_avatars.sql).
+-- Teste pentru poza de profil și numele jucătorilor solo (20261212200500_avatars.sql).
 -- Rulare (cu Supabase local pornit):
 --   docker exec -i supabase_db_queueup psql -U postgres -d postgres -q < supabase/tests/avatars.sql
 -- Totul într-o tranzacție care se anulează la final.

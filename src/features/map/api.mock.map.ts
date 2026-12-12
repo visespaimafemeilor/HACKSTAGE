@@ -8,7 +8,7 @@ import type { PixelTuple } from '../../lib/mapCoords'
 import { hashString } from '../../lib/rng'
 import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type PlayerMarker, type Profile, type Team, type TeamMarker } from '../../types'
+import { ApiError, type MemberPosition, type PlayerMarker, type Profile, type Team, type TeamMarker } from '../../types'
 import userArtists from '../user/data/artists.json'
 import { currentProfile } from '../user/api.mock.user'
 import {
@@ -16,7 +16,7 @@ import {
   type MockTeam,
 } from './mock/world'
 
-export type MapApi = Pick<Api, 'joinQueue' | 'getQueueDensity' | 'getTeamMarkers' | 'getPlayerMarkers'>
+export type MapApi = Pick<Api, 'joinQueue' | 'getQueueDensity' | 'getTeamMarkers' | 'getPlayerMarkers' | 'getTeammatePositions'>
 
 const MAX_TEAM = 6
 const STATE_KEY = 'qu.map.mock'
@@ -129,7 +129,7 @@ export const mapMock: MapApi = {
 
   /**
    * Jucătorii solo: oamenii (aici, boții) fără echipă din grupa ta, fără ghost, niciodată 14–15.
-   * Poziția e anchor-ul cozii, nu punctul exact, iar în loc de nume primesc un alias (codul de prieten).
+   * Poziția e anchor-ul cozii, nu punctul exact; apar cu numele și poza lor (unii boți au o „poză” desenată).
    */
   async getPlayerMarkers() {
     await latency()
@@ -147,6 +147,22 @@ export const mapMock: MapApi = {
       })
     }
     return out.sort((a, b) => b.common - a.common || a.name.localeCompare(b.name))
+  },
+
+  /** teammate_positions: eu + colegii din echipa mea de pe hartă, fără ghost; nimic pentru 14–15. */
+  async getTeammatePositions() {
+    await latency()
+    const p = currentProfile()
+    if (!p || p.age_group === '14_15') return []
+    const out: MemberPosition[] = []
+    const mine = stored.positions[p.id]
+    if (mine) out.push({ user_id: p.id, display_name: p.display_name, queue_id: mine.queue_id, x: mine.x, y: mine.y, is_me: true })
+    const team = world.teams.find((w) => w.id === stored.teamOf[p.id])
+    for (const id of team?.member_ids ?? []) {
+      const b = botById.get(id)
+      if (b && !b.is_ghost) out.push({ user_id: id, display_name: b.display_name, queue_id: b.queue_id, x: b.x, y: b.y, is_me: false })
+    }
+    return out
   },
 }
 

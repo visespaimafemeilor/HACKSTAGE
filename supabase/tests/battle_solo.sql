@@ -1,4 +1,4 @@
--- Teste pentru 1 vs 1 și jucătorii solo de pe hartă (20261212190400_battle_solo.sql).
+-- Teste pentru 1 vs 1 și jucătorii solo de pe hartă (20261212200400_battle_solo.sql).
 -- Rulare (cu Supabase local pornit):
 --   docker exec -i supabase_db_queueup psql -U postgres -d postgres -q < supabase/tests/battle_solo.sql
 -- Totul într-o tranzacție care se anulează la final: în bază nu rămâne nimic.

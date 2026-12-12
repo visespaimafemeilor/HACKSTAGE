@@ -5,6 +5,7 @@ import type {
   Battle,
   BattleQuestion,
   ClaimTicketRequest,
+  MemberPosition,
   Friend,
   LeaderboardEntry,
   Profile,
@@ -39,6 +40,8 @@ export interface Api {
   getTeamMarkers(): Promise<TeamMarker[]>
   /** Jucătorii fără echipă din grupa ta, la coada în care stau (nu poziția exactă). Gol pentru 14–15. */
   getPlayerMarkers(): Promise<PlayerMarker[]>
+  /** Eu + colegii de echipă (fără ghost); [] pentru 14–15. Doar ce permite RLS-ul de pe positions. */
+  getTeammatePositions(): Promise<MemberPosition[]>
 
   // ── echipă (FE-07, BE-06) ───────────────────────────────────────────
   findTeam(): Promise<Team | null>
