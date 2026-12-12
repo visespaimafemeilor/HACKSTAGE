@@ -40,6 +40,7 @@ const team = must(await ana.rpc('create_team', { p_name: 'Chat Crew' }))
 // Bia intră prin prieteni: cod + invitație
 const code = must(await bia.rpc('my_friend_code'))
 must(await ana.rpc('add_friend', { p_code: code }))
+must(await bia.rpc('respond_friend_request', { p_user: await uid(ana), p_accept: true }))
 await ana.rpc('invite_to_team', { p_user: await uid(bia) })
 must(await bia.rpc('respond_invite', { p_team: team.id, p_accept: true }))
 const coraTeam = must(await cora.rpc('create_team', { p_name: 'Altă echipă' }))

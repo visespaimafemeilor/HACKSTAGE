@@ -109,6 +109,12 @@ export interface TeamMatchProposal {
 /** none = nimic; sent = ai trimis cerere (sau ți-a refuzat-o, fără să afli); received = ți-a trimis el; friends */
 export type FriendStatus = 'none' | 'sent' | 'received' | 'friends'
 
+/** Rezultatul adăugării după cod: 'sent' = cerere în așteptare, 'friends' = v-ați adăugat reciproc. */
+export interface AddFriendResult {
+  status: Extract<FriendStatus, 'sent' | 'friends'>
+  display_name: string
+}
+
 /**
  * Profilul unui coleg din echipa ta (get_teammate_profile). Fără vârstă, festival, cod de prieten sau poziție.
  * common_artists = artiștii lui pe care îi ai și tu.

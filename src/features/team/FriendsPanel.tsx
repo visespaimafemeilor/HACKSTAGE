@@ -1,4 +1,5 @@
-// Prietenii mei: codul meu, adăugare după cod, lista și (dacă am echipă) invitații în echipă.
+// Prietenii mei: codul meu, cereri de prietenie (primite: Acceptă / Refuză), adăugare după cod (trimite o cerere),
+// lista și (dacă am echipă) invitații în echipă.
 
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -12,7 +13,7 @@ import { ReportSheet } from './ReportSheet'
 import { TeammateSheet } from './TeammateSheet'
 
 const SHOW_DEMO_CODES = import.meta.env.VITE_USE_MOCKS !== 'false'
-/** cererile de prietenie de la colegi: verificăm des, ca să apară repede */
+/** cererile de prietenie primite (de la colegi sau după cod): verificăm des, ca să apară repede */
 const REQUESTS_POLL_MS = 5000
 
 export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
@@ -24,6 +25,8 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // după „Adaugă”: cererea a plecat (sau v-ați adăugat reciproc)
+  const [notice, setNotice] = useState<string | null>(null)
   const [requests, setRequests] = useState<FriendRequest[]>([])
   const [viewing, setViewing] = useState<TeamMember | null>(null)
   const [reporting, setReporting] = useState<TeamMember | null>(null)
@@ -79,9 +82,15 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
   async function add(value: string) {
     setAdding(true)
     setError(null)
+    setNotice(null)
     try {
-      await api.addFriend(value)
+      const res = await api.addFriend(value)
       setInput('')
+      setNotice(
+        res.status === 'friends'
+          ? `Acum ești prieten cu ${res.display_name}.`
+          : `Cerere trimisă lui ${res.display_name}. Apare în listă după ce acceptă.`,
+      )
       await reload()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Nu am putut adăuga prietenul.')
@@ -144,24 +153,33 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
             <h3 className="eyebrow">Cereri de prietenie</h3>
             <ul className="mt-2 flex flex-col divide-y divide-line">
               {requests.map((r) => (
-                <li key={r.user_id} className="flex min-h-14 items-center gap-3 py-1">
-                  <Avatar name={r.display_name} url={r.avatar_url} size={36} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{r.display_name}</span>
-                    <span className="block text-xs leading-tight text-muted">vrea să fiți prieteni</span>
-                  </span>
-                  <Button className="min-h-10 px-4 py-2 text-sm" loading={busy === r.user_id} onClick={() => answer(r, true)}>
-                    Acceptă
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="min-h-10 px-3 py-2 text-sm"
-                    disabled={busy === r.user_id}
-                    onClick={() => answer(r, false)}
-                    aria-label={`Refuză cererea lui ${r.display_name}`}
-                  >
-                    Refuză
-                  </Button>
+                <li key={r.user_id} className="flex flex-col gap-3 py-3">
+                  <div className="flex items-center gap-3">
+                    <Avatar name={r.display_name} url={r.avatar_url} size={40} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{r.display_name}</span>
+                      <span className="block text-sm text-muted">vrea să fiți prieteni</span>
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      className="min-h-11 flex-1 px-4 py-2 text-sm"
+                      loading={busy === r.user_id}
+                      onClick={() => answer(r, true)}
+                      aria-label={`Acceptă cererea lui ${r.display_name}`}
+                    >
+                      Acceptă
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      className="min-h-11 flex-1 px-4 py-2 text-sm"
+                      disabled={busy === r.user_id}
+                      onClick={() => answer(r, false)}
+                      aria-label={`Refuză cererea lui ${r.display_name}`}
+                    >
+                      Refuză
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -212,8 +230,15 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
             </Button>
           </div>
           <p id="friend-code-hint" className="text-xs text-muted">
-            Merge doar cu prieteni de la același festival și din aceeași grupă de vârstă.
+            Prietenul primește o cerere și o poate accepta sau refuza. Merge doar cu prieteni de la același festival și din
+            aceeași grupă de vârstă.
           </p>
+          {notice && (
+            <p role="status" className="flex items-center gap-2 text-sm text-fg">
+              <Icon name="check" className="h-4 w-4 shrink-0 text-accent-ink" />
+              {notice}
+            </p>
+          )}
         </form>
 
         {SHOW_DEMO_CODES && (

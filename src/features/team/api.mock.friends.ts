@@ -3,24 +3,19 @@
 // cereri reciproce = prieteni, refuzul nu se anunță. Colegii-boți acceptă după câteva secunde, iar unul
 // îți trimite el o cerere la scurt timp după ce intri în echipă, ca să se vadă ambele fluxuri.
 
-import { delay, load, save } from '../../services/mock-utils'
+import { delay } from '../../services/mock-utils'
 import { ApiError, type FriendRequest, type FriendStatus, type Profile, type TeammateProfile } from '../../types'
 import { mapWorldPerson } from '../map/api.mock.map'
 import { currentProfile } from '../user/api.mock.user'
 import { teamMock, myFriendIds, saveFriendIds } from './api.mock.team'
 import { BOTS } from './data/bots'
 import type { FriendsApi } from './api.supabase.friends'
+import { dropFriendReqs, loadFriendReqs, saveFriendReqs, type MockFriendRequest } from './mockFriendRequests'
 
-const REQ_KEY = 'qu.friendreq'
 const BOT_ACCEPT_MS = 2500
 const BOT_REQUEST_MS = 8000
 
-interface Req {
-  from: string
-  to: string
-  declined: boolean
-  created_at: string
-}
+type Req = MockFriendRequest
 
 function requireMe(): Profile {
   const me = currentProfile()
@@ -28,8 +23,8 @@ function requireMe(): Profile {
   return me
 }
 
-const loadReqs = () => load<Req[]>(REQ_KEY, [])
-const saveReqs = (r: Req[]) => save(REQ_KEY, r)
+const loadReqs = loadFriendReqs
+const saveReqs = (r: Req[]) => saveFriendReqs(r)
 
 function person(id: string): (Profile & { avatar_url?: string | null }) | null {
   return mapWorldPerson(id) ?? BOTS.find((b) => b.id === id) ?? null
@@ -45,7 +40,7 @@ function statusOf(meId: string, otherId: string): FriendStatus {
 
 function befriend(meId: string, otherId: string) {
   if (!myFriendIds(meId).includes(otherId)) saveFriendIds(meId, [...myFriendIds(meId), otherId])
-  saveReqs(loadReqs().filter((r) => !((r.from === meId && r.to === otherId) || (r.from === otherId && r.to === meId))))
+  dropFriendReqs(meId, otherId)
 }
 
 async function requireTeammate(me: Profile, userId: string) {
@@ -68,6 +63,29 @@ async function maybeSeedRequest(me: Profile) {
     const bot = team.members.find((m) => m.user_id !== me.id && person(m.user_id) && statusOf(me.id, m.user_id) === 'none')
     if (!bot) return
     saveReqs([...loadReqs(), { from: bot.user_id, to: me.id, declined: false, created_at: new Date().toISOString() }])
+  }, BOT_REQUEST_MS)
+}
+
+// o cerere-demo „după cod” de la cineva din grupa ta, din afara echipei: o dată pe sesiune
+let seededStranger = false
+function maybeSeedStrangerRequest(me: Profile) {
+  if (seededStranger) return
+  seededStranger = true
+  setTimeout(async () => {
+    const current = currentProfile()
+    if (current?.id !== me.id) return
+    const team = await teamMock.getMyTeam().catch(() => null)
+    const bot = BOTS.find(
+      (b) =>
+        b.festival_id === me.festival_id &&
+        b.age_group === me.age_group &&
+        !b.is_ghost &&
+        !team?.members.some((m) => m.user_id === b.id) &&
+        statusOf(me.id, b.id) === 'none' &&
+        !loadReqs().some((r) => r.from === b.id || r.to === b.id),
+    )
+    if (!bot) return
+    saveReqs([...loadReqs(), { from: bot.id, to: me.id, declined: false, created_at: new Date().toISOString() }])
   }, BOT_REQUEST_MS)
 }
 
@@ -122,6 +140,7 @@ export const friendsMock: FriendsApi = {
     await delay(80)
     const me = requireMe()
     void maybeSeedRequest(me)
+    maybeSeedStrangerRequest(me)
     return loadReqs()
       .filter((r) => r.to === me.id && !r.declined)
       .map((r): FriendRequest | null => {

@@ -47,11 +47,19 @@ select pg_temp.as_user(:A, format('select public.add_friend(%L)', pg_temp.code('
        pg_temp.as_user(:A, format('select public.add_friend(%L)', pg_temp.code('a1'))) like 'BAD_INPUT%' as propriul_cod,
        pg_temp.as_user(:A, $$select public.add_friend('xx')$$) like 'BAD_INPUT%' as cod_invalid;
 
-\echo '--- Ana îi adaugă pe toți cei 6 din grupa ei (cod scris cu litere mici, fără cratimă)'
-select pg_temp.as_user(:A, format('select public.add_friend(%L)', lower(replace(pg_temp.code(x), '-', '')))) like 'OK %' as adaugat
+\echo '--- Ana le trimite cereri celor 6 din grupa ei (cod scris cu litere mici, fără cratimă)'
+select pg_temp.as_user(:A, format('select public.add_friend(%L)', lower(replace(pg_temp.code(x), '-', '')))) like 'OK %"status": "sent"%' as cerere_trimisa
+from unnest(array['b1','c1','d1','e1','f1','01']) x;
+select jsonb_array_length(substr(pg_temp.as_user(:A, 'select public.get_friends()'), 4)::jsonb) = 0 as inca_nu_sunt_prieteni,
+       pg_temp.as_user(:B, 'select public.get_friend_requests()') like '%"display_name": "Ana"%' as radu_vede_cererea,
+       pg_temp.as_user(:A, format('select public.add_friend(%L)', pg_temp.code('b1'))) like 'OK %"status": "sent"%' as a_doua_oara_tot_sent;
+
+\echo '--- toți acceptă; prietenia e reciprocă'
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000' || x, format('select to_jsonb(public.respond_friend_request(%L, true))', :A)) = 'OK "friends"' as accepta
 from unnest(array['b1','c1','d1','e1','f1','01']) x;
 select jsonb_array_length(substr(pg_temp.as_user(:A, 'select public.get_friends()'), 4)::jsonb) = 6 as ana_are_6,
-       jsonb_array_length(substr(pg_temp.as_user(:B, 'select public.get_friends()'), 4)::jsonb) = 1 as reciproc;
+       jsonb_array_length(substr(pg_temp.as_user(:B, 'select public.get_friends()'), 4)::jsonb) = 1 as reciproc,
+       pg_temp.as_user(:B, 'select public.get_friend_requests()') = 'OK []' as cererea_a_disparut;
 
 \echo '--- echipă de prieteni: invitații, max 6 cu tot cu invitațiile'
 select pg_temp.as_user(:A, $$select public.create_team('  Gașca   lui Ana ')$$) like 'OK %"origin": "friends"%' as creata;
@@ -77,6 +85,30 @@ values ('q-test', 'nibiru', 'Coadă test', 'food', '[[0,0],[10,0],[10,10]]'::jso
 on conflict (id) do nothing;
 insert into public.positions (user_id, queue_id, x, y) values ('00000000-0000-0000-0000-000000000001', 'q-test', 5, 5);
 select pg_temp.as_user('00000000-0000-0000-0000-000000000001', $$select public.match_queue('Numele lui Tudor')$$) = 'OK ' as tudor_nu_intra_la_prieteni;
+
+\echo '--- cerere după cod: refuz în tăcere, cereri reciproce = prieteni'
+-- Kira (16_17) și două fete noi din aceeași grupă: Lia și Sara
+insert into auth.users (id, aud, role)
+select ('00000000-0000-0000-0000-0000000000' || x)::uuid, 'authenticated', 'authenticated' from unnest(array['04','05']) x;
+insert into public.profiles (id, display_name, age_group, festival_id, artists) values
+  ('00000000-0000-0000-0000-000000000004', 'Lia',  '16_17', 'nibiru', array['Ian','Inna','Nane']),
+  ('00000000-0000-0000-0000-000000000005', 'Sara', '16_17', 'nibiru', array['Ian','Inna','Nane']);
+-- Kira -> Lia; Lia refuză
+select pg_temp.as_user(:K, format('select public.add_friend(%L)', pg_temp.code('04'))) = 'OK {"status": "sent", "display_name": "Lia"}' as kira_trimite;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000004', format('select to_jsonb(public.respond_friend_request(%L, false))', :K)) = 'OK "none"' as lia_refuza;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000004', 'select public.get_friend_requests()') = 'OK []' as lia_nu_mai_vede_cererea,
+       pg_temp.as_user(:K, format('select public.add_friend(%L)', pg_temp.code('04'))) like 'OK %"status": "sent"%' as kira_nu_afla_de_refuz,
+       pg_temp.as_user('00000000-0000-0000-0000-000000000004', 'select public.get_friend_requests()') = 'OK []' as insistenta_nu_reapare,
+       jsonb_array_length(substr(pg_temp.as_user(:K, 'select public.get_friends()'), 4)::jsonb) = 0 as kira_fara_prieteni;
+-- Lia se răzgândește și îi trimite ea cerere Kirei -> prietene direct
+select pg_temp.as_user('00000000-0000-0000-0000-000000000004', format('select public.add_friend(%L)', pg_temp.code('02'))) like 'OK %"status": "friends"%' as lia_se_razgandeste;
+-- Sara -> Kira, apoi Kira -> Sara (fără să accepte): prietene direct
+select pg_temp.as_user('00000000-0000-0000-0000-000000000005', format('select public.add_friend(%L)', pg_temp.code('02'))) like 'OK %"status": "sent"%' as sara_trimite,
+       pg_temp.as_user(:K, format('select public.add_friend(%L)', pg_temp.code('05'))) like 'OK %"status": "friends"%' as reciproc_prietene;
+select jsonb_array_length(substr(pg_temp.as_user(:K, 'select public.get_friends()'), 4)::jsonb) = 2 as kira_are_2,
+       pg_temp.as_user(:K, 'select public.get_friend_requests()') = 'OK []' as kira_fara_cereri;
+-- invitație în echipă doar către prieteni, nu către cineva cu cererea în așteptare
+select pg_temp.as_user(:A, format('select public.add_friend(%L)', pg_temp.code('01'))) like 'OK %"status": "friends"%' as deja_prieteni;
 
 \echo '--- clientul nu atinge tabelele direct'
 select has_table_privilege('authenticated', 'public.friends', 'select') = false as friends_fara_select,
