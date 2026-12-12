@@ -222,3 +222,29 @@ insert into public.team_members (user_id, team_id) values
   ('a18b0bbe-3ff7-46e7-ade3-438991eda8a2', 'f85b9f6a-d1ce-4d60-a76c-6625519ebbd9'),
   ('ae519a0c-4592-42cb-a5de-6599ec1ed8ee', 'f85b9f6a-d1ce-4d60-a76c-6625519ebbd9')
 on conflict (user_id) do nothing;
+
+-- ─── snapshot pentru reset-demo (reset_demo() readuce echipele boților la starea asta) ───
+insert into public.demo_seed_members (user_id, team_id) values
+  ('47cb58e7-de69-4fbf-a7ff-c52f927efdbd', '4a61d854-a97b-457f-af90-a4a9cfb7ef12'),
+  ('7156901e-3ec9-4e3b-aa63-2b521527b810', '4a61d854-a97b-457f-af90-a4a9cfb7ef12'),
+  ('9e0ba8b3-a30d-4ce9-a4f9-273b4af9cb71', '4a61d854-a97b-457f-af90-a4a9cfb7ef12'),
+  ('c0317f40-d59a-4db5-a60a-b3b480fd826c', '4a61d854-a97b-457f-af90-a4a9cfb7ef12'),
+  ('ce9fc653-b3cd-46f7-a5bc-035051552986', 'b580d619-0cac-4d46-aa3e-a6ba25c109e6'),
+  ('8cdeb36c-4c43-4748-a853-e304fbda9bfb', 'b580d619-0cac-4d46-aa3e-a6ba25c109e6'),
+  ('a3a53cc3-048f-4a1e-a314-1b7a2e5acddb', 'b580d619-0cac-4d46-aa3e-a6ba25c109e6'),
+  ('5c76f49c-17cb-4fcc-a3af-5361d0902247', '3c2f9528-6402-4094-a0fa-d92fc0ebf597'),
+  ('5cf53388-4007-4fc0-ac55-3034fcb1c6ae', '3c2f9528-6402-4094-a0fa-d92fc0ebf597'),
+  ('d5c8e23c-9cbd-42e5-a3b0-fc59c15eb21c', '3c2f9528-6402-4094-a0fa-d92fc0ebf597'),
+  ('cb9018d7-f158-4956-aad4-5da7d027a281', '3c2f9528-6402-4094-a0fa-d92fc0ebf597'),
+  ('0e68e5ca-761e-4e4d-a516-4f39b7ae2427', '3c2f9528-6402-4094-a0fa-d92fc0ebf597'),
+  ('53160e48-735d-4a21-a140-2558fdb59d40', 'a101d9a8-9a46-4c8e-a646-6cc4bc92a8e6'),
+  ('a240858b-34b7-4075-a4ff-6911be43c9d4', 'a101d9a8-9a46-4c8e-a646-6cc4bc92a8e6'),
+  ('00b1a373-3a2e-4ac9-a090-a998ca91d907', 'a101d9a8-9a46-4c8e-a646-6cc4bc92a8e6'),
+  ('30e99d43-ca20-4587-af11-a2f502c6ec52', 'd8f8c362-b341-4f57-a9bd-dac86aa6c6fe'),
+  ('651114da-3d0b-465c-ada6-5152d19228a9', 'd8f8c362-b341-4f57-a9bd-dac86aa6c6fe'),
+  ('9906244e-7163-421a-a41d-85579c3595fd', 'd8f8c362-b341-4f57-a9bd-dac86aa6c6fe'),
+  ('45b98901-4b8e-4477-acb9-5c01f5d8a14b', 'd8f8c362-b341-4f57-a9bd-dac86aa6c6fe'),
+  ('de9fca58-be6b-4a1b-adf4-056942b23b53', 'f85b9f6a-d1ce-4d60-a76c-6625519ebbd9'),
+  ('a18b0bbe-3ff7-46e7-ade3-438991eda8a2', 'f85b9f6a-d1ce-4d60-a76c-6625519ebbd9'),
+  ('ae519a0c-4592-42cb-a5de-6599ec1ed8ee', 'f85b9f6a-d1ce-4d60-a76c-6625519ebbd9')
+on conflict (user_id) do update set team_id = excluded.team_id;

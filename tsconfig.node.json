@@ -19,5 +19,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "scripts/make-tickets.ts"]
+  "include": ["vite.config.ts", "scripts/make-tickets.ts", "scripts/reset-demo.ts"]
 }

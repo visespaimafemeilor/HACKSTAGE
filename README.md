@@ -61,6 +61,28 @@ npm run tickets
 Fără `TICKET_SECRET` în `.env`, biletele se semnează cu secretul mock-ului. Pentru backend-ul real pune în
 `.env` același `TICKET_SECRET` ca în Edge Function `claim-ticket` și rulează din nou comanda.
 
+## Reset între demo-uri
+
+```bash
+npm run reset-demo            # local fără întrebări; online cere să scrii „reset”
+```
+
+Șterge utilizatorii reali (profiluri, bilete revendicate, poziții), echipele și battle-urile lor, raportările și
+pozele de profil, apoi readuce cei 52 de boți în echipele din seed, cu scorurile pe 0. Totul e în funcția SQL
+`reset_demo()` (doar `service_role`), deci scriptul face un singur apel. Are nevoie în `.env` de
+`SUPABASE_URL` (sau `VITE_SUPABASE_URL`) și `SUPABASE_SERVICE_ROLE_KEY` (local: `npx supabase status`).
+Seed-ul trebuie încărcat o dată după migrația `reset_demo` (`supabase db reset` local, `supabase db push
+--include-seed` online), ca să existe snapshot-ul echipelor de boți (`demo_seed_members`).
+
+## Proiector
+
+`/projector?festival=nibiru&group=18_plus` (grupa implicită `18_plus`): clasamentul live, battle-urile în
+desfășurare și un QR mare spre aplicație, pe un ecran în landscape, fără login. `&url=https://…` schimbă adresa
+din QR (util când proiectorul rulează pe `localhost`).
+
+Pe mock, o provocare primită se poate simula din consola browserului: `__quMock.challenge()` (pe echipe) sau
+`__quMock.challenge('solo')`.
+
 ## Online, de pe telefoane (Supabase cloud + Vercel)
 
 Ca să deschideți aplicația de pe iPhone-uri, de pe orice rețea, cu HTTPS (merge și camera pentru QR).

@@ -61,6 +61,12 @@ out.push(`insert into public.team_members (user_id, team_id) values`)
 out.push(teams.flatMap((t) => t.member_ids.map((m) => `  (${q(uuidFrom(m))}, ${q(uuidFrom(t.id))})`)).join(',\n'))
 out.push('on conflict (user_id) do nothing;\n')
 
+// snapshot pentru reset_demo(): echipele boților se readuc exact la starea asta
+out.push(`-- ─── snapshot pentru reset-demo (reset_demo() readuce echipele boților la starea asta) ───`)
+out.push(`insert into public.demo_seed_members (user_id, team_id) values`)
+out.push(teams.flatMap((t) => t.member_ids.map((m) => `  (${q(uuidFrom(m))}, ${q(uuidFrom(t.id))})`)).join(',\n'))
+out.push('on conflict (user_id) do update set team_id = excluded.team_id;\n')
+
 mkdirSync(join(root, 'supabase/seeds'), { recursive: true })
 const file = join(root, 'supabase/seeds/map.sql')
 writeFileSync(file, out.join('\n'))
