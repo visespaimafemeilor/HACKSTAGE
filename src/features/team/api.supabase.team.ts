@@ -9,6 +9,7 @@ import { toApiError } from '../../services/supabase-errors'
 import type { Api, Unsubscribe } from '../../services/api'
 import {
   ApiError,
+  type AddFriendResult,
   type Friend,
   type LeaderboardEntry,
   type Team,
@@ -210,7 +211,7 @@ export const teamSupabase: TeamSupabaseApi = {
   // Codul vine de la server (friend_code), ca add_friend să găsească exact același cod.
   getFriendCode: () => rpc<string>('my_friend_code'),
   getFriends: async () => (await rpc<Friend[] | null>('get_friends')) ?? [],
-  addFriend: (code) => rpc<Friend>('add_friend', { p_code: code }),
+  addFriend: (code) => rpc<AddFriendResult>('add_friend', { p_code: code }),
   async removeFriend(userId) {
     await rpc('remove_friend', { p_user: userId })
   },

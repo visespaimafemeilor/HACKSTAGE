@@ -8,6 +8,7 @@ import type {
   BattleSettings,
   ClaimTicketRequest,
   MemberPosition,
+  AddFriendResult,
   Friend,
   FriendRequest,
   FriendStatus,
@@ -95,8 +96,11 @@ export interface Api {
   /** Codul tău scurt (ex. QU-7K3F), pe care îl dai prietenilor ca să te adauge. */
   getFriendCode(): Promise<string>
   getFriends(): Promise<Friend[]>
-  /** Doar prieteni din același festival și aceeași grupă de vârstă, altfel FORBIDDEN. */
-  addFriend(code: string): Promise<Friend>
+  /**
+   * Trimite o cerere de prietenie după cod; celălalt o acceptă sau o refuză (respondFriendRequest).
+   * 'friends' dacă ți-a trimis și el una. Doar din același festival și aceeași grupă de vârstă, altfel FORBIDDEN.
+   */
+  addFriend(code: string): Promise<AddFriendResult>
   removeFriend(userId: string): Promise<void>
   /** Profilul unui coleg din echipa ta; FORBIDDEN dacă nu e (sau nu mai e) în echipa ta. */
   getTeammateProfile(userId: string): Promise<TeammateProfile>

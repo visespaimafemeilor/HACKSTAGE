@@ -45,6 +45,10 @@ import {
   respondMatchProposalInMapWorld,
 } from '../map/api.mock.map'
 import { BOT_WITH_TEAM_INDEX, BOTS, botIndex, friendCode } from './data/bots'
+import { dropFriendReqs, loadFriendReqs, saveFriendReqs } from './mockFriendRequests'
+
+/** Prietenul-bot acceptă cererea trimisă după cod după câteva secunde. */
+const FRIEND_REQUEST_ACCEPT_MS = 2500
 
 export type TeamApi = Pick<
   Api,
@@ -441,12 +445,25 @@ export const teamMock: TeamApi = {
       )
     }
 
-    const ids = myFriendIds(me.id)
-    if (!ids.includes(bot.id)) {
-      saveFriendIds(me.id, [...ids, bot.id])
+    // ca pe server (add_friend): cerere în așteptare, prieteni doar dacă celălalt acceptă
+    const befriend = () => {
+      if (!myFriendIds(me.id).includes(bot.id)) saveFriendIds(me.id, [...myFriendIds(me.id), bot.id])
+      dropFriendReqs(me.id, bot.id)
       if (botIndex(bot) === BOT_WITH_TEAM_INDEX) scheduleInviteFrom(me, bot)
     }
-    return toFriend(bot, loadTeams()[me.id] ?? null)
+    if (myFriendIds(me.id).includes(bot.id)) return { status: 'friends', display_name: bot.display_name } as const
+    if (loadFriendReqs().some((r) => r.from === bot.id && r.to === me.id)) {
+      befriend()
+      return { status: 'friends', display_name: bot.display_name } as const
+    }
+    if (!loadFriendReqs().some((r) => r.from === me.id && r.to === bot.id)) {
+      saveFriendReqs([...loadFriendReqs(), { from: me.id, to: bot.id, declined: false, created_at: new Date().toISOString() }])
+      // în demo, prietenul acceptă după câteva secunde
+      setTimeout(() => {
+        if (loadFriendReqs().some((r) => r.from === me.id && r.to === bot.id)) befriend()
+      }, FRIEND_REQUEST_ACCEPT_MS)
+    }
+    return { status: 'sent', display_name: bot.display_name } as const
   },
 
   async removeFriend(userId: string) {
@@ -456,6 +473,8 @@ export const teamMock: TeamApi = {
       me.id,
       myFriendIds(me.id).filter((id) => id !== userId),
     )
+    // ca pe server: ștergerea prieteniei șterge și cererile vechi
+    dropFriendReqs(me.id, userId)
     const team = loadTeams()[me.id]
     if (team?.pending_invites.some((p) => p.user_id === userId)) {
       saveMyTeam(me.id, { ...team, pending_invites: team.pending_invites.filter((p) => p.user_id !== userId) })
