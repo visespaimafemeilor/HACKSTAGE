@@ -19,7 +19,7 @@ const ticket = (tid, bd = BIRTH.adult) => {
   return `QU1.${p}.${createHmac('sha256', SECRET).update(p).digest('hex')}`
 }
 const QUEUE = 'roata-panoramica'
-const ANCHOR = { 'roata-panoramica': [289, 528], lidl: [1085, 502] }
+const ANCHOR = { 'roata-panoramica': [289, 528], lidl: [1085, 502], 'pizza-vibe': [646, 548] }
 
 let failed = 0
 const check = (ok, name, extra) => { console.log(`${ok ? '✅' : '❌'} ${name}`, ok ? '' : extra ?? ''); if (!ok) failed++ }
@@ -33,16 +33,38 @@ async function person(tid, name, artists, queue = QUEUE, bd) {
   return sb
 }
 const positions = async (sb) => { const { data, error } = await sb.rpc('teammate_positions'); if (error) throw error; return data }
-const match = async (sb) => { const { data, error } = await sb.rpc('match_queue'); if (error) throw error; return data }
+const match = async (sb, name = 'Echipa Test') => { const { data, error } = await sb.rpc('match_queue', { p_name: name }); if (error) throw error; return data }
+const respond = async (sb, proposal, accept = true) => {
+  const { data, error } = await sb.rpc('respond_match_proposal', { p_proposal: proposal.id, p_accept: accept }); if (error) throw error; return data
+}
 
 const ana = await person('ECH1', 'Ana', ['Ian', 'Nane', 'Oscar'])
 check((await match(ana)) === null, 'prima la coadă: încă nu are cu cine face echipă')
 const bia = await person('ECH2', 'Bia', ['Ian', 'Nane', 'Azteca'])
-const t2 = await match(bia)
-check(t2?.members?.length === 2, 'a doua: echipă nouă cu prima', t2)
+const p2 = await match(bia, 'Backstage Crew')
+check(p2?.team_name === 'Backstage Crew' && p2.members.length === 2, 'a doua: propunere cu numele ales de ea, pentru amândouă', p2)
+check((await respond(bia, p2)) === null, 'cât n-a acceptat și Ana, echipa nu se formează')
+const t2 = await respond(ana, p2)
+check(t2?.name === 'Backstage Crew' && t2.members.length === 2, 'Ana acceptă: echipa se formează cu numele ales', t2)
 const vis = await person('ECH3', 'Vis', ['Ian', 'Oscar', 'Azteca'])
-const t3 = await match(vis)
-check(t3?.id === t2?.id && t3.members.length === 3, 'a treia intră în aceeași echipă', t3)
+const p3 = await match(vis)
+check(p3?.team_name === 'Backstage Crew', 'a treia primește propunerea să intre în echipa existentă', p3)
+const t3 = await respond(vis, p3)
+check(t3?.id === t2?.id && t3.members.length === 3, 'a treia acceptă și intră în aceeași echipă', t3)
+
+const dan = await person('ECH5', 'Dan', ['Ian', 'Nane', 'Oscar'])
+const p5 = await match(dan)
+check(p5?.team_name === 'Backstage Crew', 'Dan primește propunerea pentru Backstage Crew', p5)
+check((await respond(dan, p5, false)) === null, 'Dan refuză')
+check((await match(dan)) === null, 'după refuz, Dan nu mai primește aceeași echipă (și nu e nimeni altcineva liber)')
+check((await positions(ana)).length === 3, 'Dan n-a intrat în echipă')
+
+const eva = await person('ECH6', 'Eva', ['Delia', 'Inna', 'Smiley'], 'lidl')
+const fay = await person('ECH7', 'Fay', ['Delia', 'Inna', 'Spike'], 'lidl')
+const p7 = await match(fay, 'Lidl Squad')
+check(p7?.team_name === 'Lidl Squad' && p7.members.length === 2, 'Fay: propunere de echipă nouă cu Eva', p7)
+check((await respond(eva, p7, false)) === null, 'Eva refuză propunerea')
+check((await match(fay, 'Lidl Squad')) === null, 'după refuzul Evei, Fay nu mai e pusă cu ea')
 
 const pa = await positions(ana)
 check(pa.length === 3 && pa.filter((p) => p.is_me).length === 1, 'Ana se vede pe ea și pe cele 2 colege', pa)
@@ -53,7 +75,7 @@ const pg = await positions(ana)
 check(pg.length === 2 && !pg.some((p) => p.display_name === 'Bia'), 'Bia în ghost mode nu mai apare la Ana', pg)
 check((await positions(bia)).some((p) => p.is_me), 'Bia se vede totuși pe ea')
 
-const solo = await person('ECH4', 'Solo', ['Delia', 'Inna', 'Smiley'], 'lidl')
+const solo = await person('ECH4', 'Solo', ['Delia', 'Inna', 'Smiley'], 'pizza-vibe')
 const ps = await positions(solo)
 check(ps.length === 1 && ps[0].is_me, 'cine nu e în echipă își vede doar propriul punct', ps)
 

@@ -56,6 +56,18 @@ interface StoredMatchProposal {
   target_team_id: string | null
   expires_at: number
   active: boolean
+  /** cine a refuzat și când; refuzul e ținut minte 30 de minute (ca pe server) */
+  declined_by?: string
+  declined_at?: number
+}
+
+const DECLINE_MEMORY_MS = 30 * 60 * 1000
+/** Propunerile refuzate recent în care era și `userId`. */
+function recentDeclines(userId: string): StoredMatchProposal[] {
+  const since = Date.now() - DECLINE_MEMORY_MS
+  return Object.values(stored.proposals).filter(
+    (proposal) => proposal.declined_at && proposal.declined_at > since && proposal.member_ids.includes(userId),
+  )
 }
 const stored = load<Stored>(STATE_KEY, { positions: {}, teamOf: {}, created: [], proposals: {}, renamed: {} })
 stored.proposals ??= {}
@@ -297,9 +309,16 @@ export async function findTeamInMapWorld(name: string): Promise<TeamMatchProposa
   if (stored.teamOf[p.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ești deja într-o echipă.')
   if (p.is_ghost) throw new ApiError('FORBIDDEN', 'Ești în ghost mode. Dezactivează-l din „Eu” ca să intri într-o echipă.')
   const artistsOf = (id: string) => memberInfo(id, p)?.artists ?? []
+  // ce ai refuzat (sau cine te-a refuzat) în ultimele 30 de minute nu ți se mai propune
+  const declines = recentDeclines(p.id)
+  const declinedTeams = new Set(
+    declines.filter((d) => d.target_team_id && d.declined_by === p.id).map((d) => d.target_team_id),
+  )
+  const declinedPeople = new Set(declines.filter((d) => !d.target_team_id).flatMap((d) => d.member_ids))
 
   const existing = world.teams
     .filter((t) =>
+      !declinedTeams.has(t.id) &&
       t.queue_id === pos.queue_id &&
       t.age_group === p.age_group &&
       t.member_ids.length + Object.values(stored.proposals).filter(
@@ -315,6 +334,7 @@ export async function findTeamInMapWorld(name: string): Promise<TeamMatchProposa
       b.age_group === p.age_group &&
       !b.is_ghost &&
       !b.team_id &&
+      !declinedPeople.has(b.id) &&
       !Object.values(stored.proposals).some((proposal) => proposal.active && proposal.participant_ids.includes(b.id)),
     )
     .sort((a, b) => jaccard(b.artists, p.artists) - jaccard(a.artists, p.artists))
@@ -368,6 +388,8 @@ export function respondMatchProposalInMapWorld(proposalId: string, accept: boole
   }
   if (!accept) {
     proposal.active = false
+    proposal.declined_by = p.id
+    proposal.declined_at = Date.now()
     persist()
     return null
   }
