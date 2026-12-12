@@ -9,16 +9,27 @@
 //   - scorul unei runde: 500 + 500 × (timp rămas / 15 s) pentru un răspuns corect, iar scorul
 //     echipei = suma / numărul de membri (o echipă de 6 nu are avantaj față de una de 3).
 
+import { emitMockChange } from '../../lib/realtime'
 import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type Battle, type Team } from '../../types'
+import { ApiError, type Battle, type LeaderboardEntry, type Team } from '../../types'
 import { mapMock } from '../map/api.mock.map'
 import { addTeamScore } from '../team/api.mock.team'
 import { currentProfile } from '../user/api.mock.user'
 import { QUESTION_SECONDS, REVEAL_SECONDS, TOTAL_QUESTIONS } from './constants'
 import { QUESTIONS } from './data/questions'
 
-export type BattleApi = Pick<Api, 'challenge' | 'respond' | 'getQuestion' | 'submitAnswer' | 'nextQuestion'>
+export type BattleApi = Pick<
+  Api,
+  | 'challenge'
+  | 'respond'
+  | 'getQuestion'
+  | 'submitAnswer'
+  | 'nextQuestion'
+  | 'getBattle'
+  | 'getIncomingChallenges'
+  | 'getLeaderboard'
+>
 
 const BATTLES_KEY = 'qu.battles'
 
@@ -69,8 +80,11 @@ function loadBattles(): Record<string, StoredBattle> {
 
 function store(b: StoredBattle) {
   const all = loadBattles()
+  const isNew = !all[b.id]
   all[b.id] = b
   save(BATTLES_KEY, all)
+  // ce ar trimite Postgres Changes pe tabelul battles (src/lib/realtime.ts)
+  emitMockChange('battles', isNew ? 'INSERT' : 'UPDATE', { ...toPublic(b) })
 }
 
 function toPublic(b: StoredBattle): Battle {
@@ -192,6 +206,11 @@ export const battleMock: BattleApi = {
       answers: {},
     }
     store(battle)
+    // pe server, acceptul adversarului e un update pe battles; aici echipa de boți acceptă singură
+    setTimeout(() => {
+      const b = loadBattles()[battle.id]
+      if (b) advance(b)
+    }, ACCEPT_AFTER_MS + 20)
     return toPublic(battle)
   },
 
@@ -244,5 +263,39 @@ export const battleMock: BattleApi = {
     const b = getBattle(battleId)
     advance(b)
     return toPublic(b)
+  },
+
+  // ── citiri pentru realtime ────────────────────────────────────────────
+  async getBattle(battleId: string) {
+    await delay(60)
+    const b = getBattle(battleId)
+    // în mock „serverul” nu are ceas propriu: starea se aduce la zi când e citită (ca nextQuestion)
+    advance(b)
+    return toPublic(b)
+  },
+
+  async getIncomingChallenges() {
+    await delay(60)
+    const team = myTeam()
+    if (!team) return []
+    // în mock doar tu provoci (adversarii sunt boți), deci lista e de obicei goală
+    return Object.values(loadBattles())
+      .filter((b) => b.team_b === team.id && b.status === 'pending')
+      .map(toPublic)
+  },
+
+  async getLeaderboard() {
+    await delay(80)
+    const team = myTeam()
+    // echipele de boți vizibile pentru grupa ta (14_15 nu vede markere, deci doar echipa proprie)
+    const others = (await mapMock.getTeamMarkers()).filter((m) => m.team_id !== team?.id)
+    const rows: LeaderboardEntry[] = others.map((m) => ({
+      team_id: m.team_id,
+      name: m.name,
+      color: m.color,
+      score: Math.round(seeded(`score:${m.team_id}`) * 40) * 100,
+    }))
+    if (team) rows.push({ team_id: team.id, name: team.name, color: team.color, score: team.score })
+    return rows.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
   },
 }

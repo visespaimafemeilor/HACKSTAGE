@@ -6,6 +6,7 @@ import type {
   BattleQuestion,
   ClaimTicketRequest,
   Friend,
+  LeaderboardEntry,
   Profile,
   ProfilePatch,
   QueueDensity,
@@ -61,6 +62,14 @@ export interface Api {
   getQuestion(battleId: string): Promise<BattleQuestion>
   submitAnswer(battleId: string, idx: number, choice: number): Promise<{ ok: true }>
   nextQuestion(battleId: string): Promise<Battle>
+
+  // ── citiri pentru realtime (RT-06): hook-urile le refac la fiecare eveniment ──
+  /** Battle-ul, doar citit (nu avansează nimic). FORBIDDEN dacă nu e al echipei tale. */
+  getBattle(battleId: string): Promise<Battle>
+  /** Provocările care așteaptă răspuns, unde echipa ta e team_b. */
+  getIncomingChallenges(): Promise<Battle[]>
+  /** Echipele din festivalul și grupa ta, după scor (descrescător). */
+  getLeaderboard(): Promise<LeaderboardEntry[]>
 }
 
 const useMocks = import.meta.env.VITE_USE_MOCKS !== 'false'
