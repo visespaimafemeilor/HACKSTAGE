@@ -1,0 +1,126 @@
+// Mock pentru partea de utilizator: oglinda Edge Function claim-ticket + update profil.
+// Starea stă în localStorage.
+
+import { delay, load, save } from '../../services/mock-utils'
+import type { Api } from '../../services/api'
+import {
+  ApiError,
+  ARTISTS_MAX,
+  ARTISTS_MIN,
+  DISPLAY_NAME_MAX,
+  DISPLAY_NAME_MIN,
+  type ClaimTicketRequest,
+  type Festival,
+  type Profile,
+  type ProfilePatch,
+} from '../../types'
+import festivals from './data/festivals.json'
+import { computeAgeGroup, hmacHex, parseTicket } from './ticket'
+
+export type UserApi = Pick<Api, 'getSession' | 'claimTicket' | 'updateProfile' | 'signOut'>
+
+/** Doar pentru mock. Secretul real (TICKET_SECRET) stă exclusiv în Edge Function. */
+const DEV_TICKET_SECRET = 'queueup-dev-secret'
+
+const SESSION_KEY = 'qu.session'
+const CLAIMS_KEY = 'qu.claims' // tid -> Profile (simulează tabelul de bilete folosite)
+
+function sessionTid(): string | null {
+  return load<string | null>(SESSION_KEY, null)
+}
+
+/** Profilul sesiunii curente: îl pot folosi și mock-urile celorlalte feature-uri. */
+export function currentProfile(): Profile | null {
+  const tid = sessionTid()
+  if (!tid) return null
+  return load<Record<string, Profile>>(CLAIMS_KEY, {})[tid] ?? null
+}
+
+function validateName(name: unknown): string {
+  const n = typeof name === 'string' ? name.trim() : ''
+  if (n.length < DISPLAY_NAME_MIN || n.length > DISPLAY_NAME_MAX) {
+    throw new ApiError('BAD_INPUT', `Numele trebuie să aibă între ${DISPLAY_NAME_MIN} și ${DISPLAY_NAME_MAX} caractere.`)
+  }
+  return n
+}
+
+function validateArtists(artists: unknown): string[] {
+  if (!Array.isArray(artists)) throw new ApiError('BAD_INPUT', 'Lista de artiști lipsește.')
+  const unique = [...new Set(artists.filter((a): a is string => typeof a === 'string').map((a) => a.trim()))].filter(
+    Boolean,
+  )
+  if (unique.length < ARTISTS_MIN || unique.length > ARTISTS_MAX) {
+    throw new ApiError('BAD_INPUT', `Alege între ${ARTISTS_MIN} și ${ARTISTS_MAX} artiști.`)
+  }
+  return unique
+}
+
+export const userMock: UserApi = {
+  async getSession() {
+    await delay(50)
+    return currentProfile()
+  },
+
+  // Oglinda Edge Function claim-ticket.
+  async claimTicket({ ticket, displayName, artists }: ClaimTicketRequest) {
+    await delay()
+    const parsed = parseTicket(ticket ?? '')
+    if (!parsed) throw new ApiError('INVALID_TICKET', 'Biletul nu are formatul corect.')
+
+    const expected = await hmacHex(DEV_TICKET_SECRET, parsed.payloadB64)
+    if (expected !== parsed.signature) throw new ApiError('INVALID_TICKET', 'Semnătura biletului nu e validă.')
+
+    const festival = (festivals as Festival[]).find((f) => f.id === parsed.payload.f)
+    if (!festival) throw new ApiError('INVALID_TICKET', 'Festival necunoscut.')
+
+    const name = validateName(displayName)
+    const list = validateArtists(artists)
+
+    const age_group = computeAgeGroup(parsed.payload.bd, festival.starts_on)
+    if (!age_group) throw new ApiError('FORBIDDEN', 'QueueUp e disponibil de la 14 ani.')
+
+    const claims = load<Record<string, Profile>>(CLAIMS_KEY, {})
+    const existing = claims[parsed.payload.tid]
+
+    // Același bilet pe alt dispozitiv / după instalarea PWA: profilul rămâne legat de tid.
+    // Grupa și festivalul nu se schimbă niciodată; numele și artiștii se pot actualiza.
+    const profile: Profile = existing
+      ? { ...existing, display_name: name, artists: list }
+      : {
+          id: crypto.randomUUID(),
+          display_name: name,
+          age_group,
+          festival_id: festival.id,
+          artists: list,
+          is_ghost: false,
+        }
+
+    claims[parsed.payload.tid] = profile
+    save(CLAIMS_KEY, claims)
+    save(SESSION_KEY, parsed.payload.tid)
+    return profile
+  },
+
+  async updateProfile(patch: ProfilePatch) {
+    await delay(150)
+    const tid = sessionTid()
+    const me = currentProfile()
+    if (!tid || !me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
+
+    // Ca grant update (display_name, artists, is_ghost): orice alt câmp e ignorat.
+    const next: Profile = { ...me }
+    if (patch.display_name !== undefined) next.display_name = validateName(patch.display_name)
+    if (patch.artists !== undefined) next.artists = validateArtists(patch.artists)
+    if (patch.is_ghost !== undefined) next.is_ghost = Boolean(patch.is_ghost)
+
+    const claims = load<Record<string, Profile>>(CLAIMS_KEY, {})
+    claims[tid] = next
+    save(CLAIMS_KEY, claims)
+    return next
+  },
+
+  async signOut() {
+    await delay(50)
+    localStorage.removeItem(SESSION_KEY)
+  },
+}

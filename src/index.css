@@ -1,0 +1,49 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #0f0a1e;
+  --color-surface: #1b1433;
+  --color-surface-2: #261d45;
+  --color-line: #3a2f63;
+  --color-muted: #a59cc7;
+  --color-accent: #ff4f8b;
+  --color-accent-2: #ffb347;
+  --color-ok: #3ddc97;
+  --color-danger: #ff6b6b;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: #fff;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+/* Safari face zoom pe inputuri sub 16px */
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+
+.app-height {
+  min-height: 100dvh;
+}
+
+.safe-top {
+  padding-top: max(env(safe-area-inset-top), 16px);
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 12px);
+}
