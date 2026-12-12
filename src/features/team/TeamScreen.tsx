@@ -1,13 +1,23 @@
 // Ecranul „Echipa mea” (FE-07): membri, artiști comuni, icebreaker, ghost mode, ieșire, raportare.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, ErrorText, Toggle } from '../../components/ui'
 import { api } from '../../services/api'
 import { load, save } from '../../services/mock-utils'
-import { ApiError, type Profile, type Team, type TeamMember } from '../../types'
+import {
+  ApiError,
+  TEAM_MAX,
+  TEAM_NAME_MAX,
+  TEAM_NAME_MIN,
+  type Profile,
+  type Team,
+  type TeamInvite,
+  type TeamMember,
+} from '../../types'
 import { useSession } from '../user/session'
 import { AGE_GROUP_LABEL } from '../user/ticket'
+import { FriendsPanel } from './FriendsPanel'
 import { useTeam } from './useTeam'
 
 const HIDDEN_KEY = 'qu.hidden' // utilizatorii raportați: ascunși doar în interfață (regulă soft)
@@ -44,6 +54,23 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
   const [searching, setSearching] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [invites, setInvites] = useState<TeamInvite[]>([])
+  const [answering, setAnswering] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [teamName, setTeamName] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  // invitațiile primite: polling până există un abonament Realtime pentru ele
+  useEffect(() => {
+    let alive = true
+    const load = () => api.getInvites().then((list) => alive && setInvites(list)).catch(() => {})
+    load()
+    const t = setInterval(load, 2000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [])
 
   async function find() {
     setSearching(true)
@@ -60,6 +87,31 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
     }
   }
 
+  async function create() {
+    setSaving(true)
+    setError(null)
+    try {
+      onFound(await api.createTeam(teamName))
+    } catch (e) {
+      setError(errorMessage(e))
+      setSaving(false)
+    }
+  }
+
+  async function respond(invite: TeamInvite, accept: boolean) {
+    setAnswering(invite.team_id)
+    setError(null)
+    try {
+      const team = await api.respondInvite(invite.team_id, accept)
+      setInvites((list) => list.filter((i) => i.team_id !== invite.team_id))
+      if (team) onFound(team)
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setAnswering(null)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6 pt-6">
       <div className="flex flex-col items-center gap-3 text-center">
@@ -67,27 +119,100 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
           👥
         </div>
         <h1 className="text-2xl font-bold">Nu ești încă într-o echipă</h1>
-        <p className="text-muted">
-          Te punem cu 2–5 oameni din aceeași coadă, din grupa ta de vârstă, care ascultă aceeași muzică ca tine.
-        </p>
+        <p className="text-muted">Fă echipă cu prietenii tăi sau lasă-ne să te punem cu oameni din coadă.</p>
       </div>
 
-      {me.is_ghost && (
-        <p className="rounded-2xl bg-surface p-4 text-sm text-muted">
-          Ești în <b className="text-white">ghost mode</b>, deci nu poți fi pus într-o echipă nouă.{' '}
-          <Link to="/me" className="text-accent">
-            Dezactivează-l din „Eu”
-          </Link>
-          .
-        </p>
+      {invites.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="font-semibold">Invitații</h2>
+          {invites.map((i) => (
+            <div key={i.team_id} className="flex flex-col gap-3 rounded-3xl border border-accent/40 bg-accent/10 p-4">
+              <div className="flex items-center gap-3">
+                <span className="h-10 w-10 shrink-0 rounded-2xl" style={{ background: i.color }} aria-hidden />
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">{i.team_name}</div>
+                  <div className="text-sm text-muted">
+                    {i.from_name} te invită · {i.members_count} {i.members_count === 1 ? 'membru' : 'membri'}
+                  </div>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="secondary" className="flex-1" disabled={!!answering} onClick={() => respond(i, false)}>
+                  Refuz
+                </Button>
+                <Button className="flex-1" loading={answering === i.team_id} disabled={!!answering} onClick={() => respond(i, true)}>
+                  Intru
+                </Button>
+              </div>
+            </div>
+          ))}
+        </section>
       )}
 
       <ErrorText>{error}</ErrorText>
-      {message && <p className="rounded-2xl bg-surface p-4 text-center text-sm text-muted">{message}</p>}
 
-      <Button onClick={find} loading={searching} disabled={me.is_ghost}>
-        {searching ? 'Caut oameni compatibili…' : 'Găsește echipă'}
-      </Button>
+      <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
+        <div>
+          <h2 className="font-semibold">Cu prietenii</h2>
+          <p className="text-sm text-muted">
+            Creezi echipa, apoi îți inviți prietenii din listă. Maximum {TEAM_MAX} oameni, ca battle-urile să fie echilibrate.
+          </p>
+        </div>
+        {creating ? (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              create()
+            }}
+          >
+            <input
+              autoFocus
+              value={teamName}
+              maxLength={TEAM_NAME_MAX}
+              onChange={(e) => setTeamName(e.target.value)}
+              placeholder="Numele echipei"
+              className="min-h-11 w-full rounded-2xl border border-line bg-bg px-4 py-3 text-white focus:border-accent focus:outline-none"
+            />
+            <div className="flex gap-2">
+              <Button type="button" variant="secondary" className="flex-1" onClick={() => setCreating(false)}>
+                Anulează
+              </Button>
+              <Button type="submit" className="flex-1" loading={saving} disabled={teamName.trim().length < TEAM_NAME_MIN}>
+                Creează
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <Button variant="secondary" onClick={() => setCreating(true)}>
+            Creează echipă cu prietenii
+          </Button>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
+        <div>
+          <h2 className="font-semibold">Cu oameni din coadă</h2>
+          <p className="text-sm text-muted">
+            Te punem cu 2–5 oameni din aceeași coadă, din grupa ta de vârstă, care ascultă aceeași muzică ca tine.
+          </p>
+        </div>
+        {me.is_ghost && (
+          <p className="text-sm text-muted">
+            Ești în <b className="text-white">ghost mode</b>, deci nu poți fi pus cu străini.{' '}
+            <Link to="/me" className="text-accent">
+              Dezactivează-l din „Eu”
+            </Link>
+            .
+          </p>
+        )}
+        {message && <p className="text-center text-sm text-muted">{message}</p>}
+        <Button onClick={find} loading={searching} disabled={me.is_ghost}>
+          {searching ? 'Caut oameni compatibili…' : 'Găsește echipă'}
+        </Button>
+      </section>
+
+      <FriendsPanel me={me} team={null} />
     </div>
   )
 }
@@ -161,7 +286,7 @@ function TeamView({
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-2xl font-bold">{team.name}</h1>
             <p className="text-sm text-muted">
-              {queueLabel(team.queue_id)} · {AGE_GROUP_LABEL[team.age_group]}
+              {team.origin === 'friends' ? 'Echipă de prieteni' : queueLabel(team.queue_id)} · {AGE_GROUP_LABEL[team.age_group]}
             </p>
           </div>
           <div className="text-right">
@@ -205,7 +330,10 @@ function TeamView({
 
       <section className="rounded-3xl bg-surface p-4">
         <h2 className="font-semibold">
-          Membri <span className="text-muted">({team.members.length}/6)</span>
+          Membri{' '}
+          <span className="text-muted">
+            ({team.members.length + team.pending_invites.length}/{TEAM_MAX})
+          </span>
         </h2>
         <ul className="mt-2 flex flex-col">
           {members.map((m) => {
@@ -235,8 +363,19 @@ function TeamView({
               </li>
             )
           })}
+          {team.pending_invites.map((p) => (
+            <li key={p.user_id} className="flex min-h-14 items-center gap-3 border-b border-line/60 opacity-60 last:border-0">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-dashed border-line font-bold" aria-hidden>
+                {p.display_name.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="flex-1 truncate">{p.display_name}</span>
+              <span className="text-xs text-muted">invitat · așteaptă</span>
+            </li>
+          ))}
         </ul>
       </section>
+
+      <FriendsPanel me={me} team={team} />
 
       {notice && <p className="rounded-2xl bg-ok/10 px-4 py-3 text-sm text-ok">{notice}</p>}
       <ErrorText>{error}</ErrorText>

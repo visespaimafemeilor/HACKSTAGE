@@ -62,3 +62,40 @@ function makeBots(): Profile[] {
 }
 
 export const BOTS: Profile[] = makeBots()
+
+// ── coduri de prieten ────────────────────────────────────────────────────
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // fără 0/O și 1/I, ca să nu se confunde
+
+/** Codul de prieten al unui utilizator, ex. QU-7K3F. Același id dă mereu același cod. */
+export function friendCode(userId: string): string {
+  let h = 2166136261
+  for (let i = 0; i < userId.length; i++) h = Math.imul(h ^ userId.charCodeAt(i), 16777619)
+  let out = ''
+  for (let i = 0; i < 4; i++) {
+    out += CODE_ALPHABET[(h >>> 0) % CODE_ALPHABET.length]
+    h = Math.imul(h ^ (h >>> 13), 2246822507)
+  }
+  return `QU-${out}`
+}
+
+/** Botul cu indexul 5 din fiecare grupă vine „cu gașca lui”: are deja echipă și te invită el. */
+export const BOT_WITH_TEAM_INDEX = 5
+
+export function botIndex(bot: Profile): number {
+  return Number(bot.id.split('-').at(-1))
+}
+
+/**
+ * Coduri de încercat în mock (le arată ecranul doar cu VITE_USE_MOCKS=true): trei prieteni din
+ * grupa ta, unul care are deja echipă și te invită, și unul dintr-o altă grupă, care trebuie respins.
+ */
+export function demoFriendCodes(festival: FestivalId, group: AgeGroup) {
+  const mine = BOTS.filter((b) => b.festival_id === festival && b.age_group === group)
+  const other = BOTS.find((b) => b.festival_id === festival && b.age_group !== group)!
+  return [
+    ...mine.slice(0, 3).map((b) => ({ code: friendCode(b.id), label: b.display_name })),
+    { code: friendCode(mine[BOT_WITH_TEAM_INDEX].id), label: `${mine[BOT_WITH_TEAM_INDEX].display_name} (are deja gașcă)` },
+    { code: friendCode(other.id), label: 'din altă grupă de vârstă (respins)' },
+  ]
+}

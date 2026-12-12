@@ -6,22 +6,57 @@
 //   2. oamenii în ghost mode nu intră în echipe noi;
 //   3. se aleg cei mai compatibili 2–4 oameni fără echipă, după scorul Jaccard pe artiști;
 //   4. artiștii comuni sunt cei pe care îi au cel puțin doi membri.
+//
+// Echipe din prieteni (origin = 'friends'):
+//   - prietenii se adaugă prin cod și doar din același festival + aceeași grupă de vârstă
+//     (aceeași regulă de siguranță: un minor nu ajunge în echipă cu un adult);
+//   - cine creează echipa își invită prietenii; un prieten intră doar dacă acceptă;
+//   - maximum 6 oameni, iar invitațiile în așteptare ocupă și ele loc;
+//   - matching-ul nu bagă străini într-o echipă de prieteni.
 
 import type { Api, Unsubscribe } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type Profile, type Team } from '../../types'
+import {
+  ApiError,
+  TEAM_MAX,
+  TEAM_NAME_MAX,
+  TEAM_NAME_MIN,
+  type Friend,
+  type Profile,
+  type Team,
+  type TeamInvite,
+} from '../../types'
 import { currentProfile } from '../user/api.mock.user'
-import { BOTS } from './data/bots'
+import { BOT_WITH_TEAM_INDEX, BOTS, botIndex, friendCode } from './data/bots'
 
-export type TeamApi = Pick<Api, 'findTeam' | 'getMyTeam' | 'leaveTeam' | 'reportUser' | 'onTeam'>
+export type TeamApi = Pick<
+  Api,
+  | 'findTeam'
+  | 'getMyTeam'
+  | 'leaveTeam'
+  | 'reportUser'
+  | 'onTeam'
+  | 'getFriendCode'
+  | 'getFriends'
+  | 'addFriend'
+  | 'removeFriend'
+  | 'createTeam'
+  | 'inviteToTeam'
+  | 'getInvites'
+  | 'respondInvite'
+>
 
 const TEAMS_KEY = 'qu.teams' // profileId -> echipa lui (în mock, doar echipa ta contează)
 const REPORTS_KEY = 'qu.reports'
 const POSITION_KEY = 'qu.position' // o va scrie mock-ul hărții la joinQueue (FE-05)
+const FRIENDS_KEY = 'qu.friends' // profileId -> id-urile prietenilor
+const INVITES_KEY = 'qu.invites' // profileId -> invitațiile primite
 
 /** Până există harta, toată lumea stă la coada asta. */
 const DEFAULT_QUEUE = 'poarta-2'
-const MAX_TEAM = 6
+const MAX_TEAM = TEAM_MAX
+const FRIEND_ACCEPT_DELAY_MS = 2000 // un prieten-bot acceptă invitația după 2 s
+const FRIEND_INVITES_YOU_DELAY_MS = 3000 // botul „cu gașca lui” te invită după 3 s
 const ICEBREAKER_DELAY_MS = 1500
 const LATE_JOIN_DELAY_MS = 8000
 
@@ -33,12 +68,15 @@ const TEAM_COLORS = ['#E4572E', '#29B6F6', '#7CB342', '#FFB300', '#AB47BC', '#26
 
 // Rezerva pentru icebreaker (PA-03 face varianta cu LLM). Ton pentru adolescenți: fără alcool,
 // droguri, sex, politică.
-const ICEBREAKERS: ((a: string, b: string) => string)[] = [
+const ICEBREAKERS_ONE: ((a: string) => string)[] = [
   (a) => `Care e piesa de la ${a} pe care o știți toți pe de rost?`,
-  (a, b) => `${a} sau ${b}: pe cine ați vrea să vedeți primul pe scenă și de ce?`,
   (a) => `Dacă ${a} v-ar chema pe scenă, ce piesă ați cere?`,
-  (a, b) => `Imaginați-vă un featuring ${a} × ${b}. Cum s-ar numi piesa?`,
   (a) => `Care a fost primul concert la care ați fost? A fost cineva și la ${a}?`,
+]
+// doar când există cel puțin doi artiști comuni (altfel ar ieși „Travis Scott × Travis Scott”)
+const ICEBREAKERS_TWO: ((a: string, b: string) => string)[] = [
+  (a, b) => `${a} sau ${b}: pe cine ați vrea să vedeți primul pe scenă și de ce?`,
+  (a, b) => `Imaginați-vă un featuring ${a} × ${b}. Cum s-ar numi piesa?`,
 ]
 const ICEBREAKER_NO_COMMON = 'Fiecare spune un artist pe care ceilalți nu-l știu încă. Cine are cea mai ciudată alegere?'
 
@@ -79,7 +117,13 @@ function requireMe(): Profile {
 }
 
 function loadTeams(): Record<string, Team> {
-  return load<Record<string, Team>>(TEAMS_KEY, {})
+  const teams = load<Record<string, Team>>(TEAMS_KEY, {})
+  // echipele salvate înainte de prieteni nu au câmpurile noi
+  for (const t of Object.values(teams)) {
+    t.origin ??= 'matching'
+    t.pending_invites ??= []
+  }
+  return teams
 }
 
 function saveMyTeam(meId: string, team: Team | null) {
@@ -114,19 +158,25 @@ function emit(team: Team | null) {
 const scheduled = new Set<string>()
 
 function scheduleFollowUps(me: Profile, team: Team) {
-  if (team.icebreaker === null && !scheduled.has(`ice:${team.id}`)) {
+  // icebreaker-ul are sens doar când sunteți cel puțin doi
+  if (team.icebreaker === null && team.members.length >= 2 && !scheduled.has(`ice:${team.id}`)) {
     scheduled.add(`ice:${team.id}`)
     setTimeout(() => {
       const current = loadTeams()[me.id]
       if (!current || current.id !== team.id || current.icebreaker) return
       const [a, b] = current.common_artists
-      const text = a ? randomOf(ICEBREAKERS)(a, b ?? a) : ICEBREAKER_NO_COMMON
+      const text = !a
+        ? ICEBREAKER_NO_COMMON
+        : b && Math.random() < 0.5
+          ? randomOf(ICEBREAKERS_TWO)(a, b)
+          : randomOf(ICEBREAKERS_ONE)(a)
       saveMyTeam(me.id, { ...current, icebreaker: text })
     }, ICEBREAKER_DELAY_MS)
   }
 
   // Simulează Realtime: după câteva secunde mai vine cineva compatibil în echipă (dacă e loc).
-  if (!scheduled.has(`join:${team.id}`)) {
+  // Doar la echipele din matching: într-o echipă de prieteni nu intră străini.
+  if (team.origin === 'matching' && !scheduled.has(`join:${team.id}`)) {
     scheduled.add(`join:${team.id}`)
     setTimeout(() => {
       const current = loadTeams()[me.id]
@@ -150,6 +200,7 @@ function candidates(me: Profile, queueId: string, exclude: Set<string>): Profile
       b.festival_id === me.festival_id &&
       b.age_group === me.age_group &&
       !b.is_ghost &&
+      botIndex(b) !== BOT_WITH_TEAM_INDEX && // are deja echipa lui de prieteni
       !exclude.has(b.id),
   ).sort((x, y) => jaccard(y.artists, me.artists) - jaccard(x.artists, me.artists))
 }
@@ -160,6 +211,79 @@ export function addTeamScore(points: number) {
   const team = me && loadTeams()[me.id]
   if (!me || !team) return
   saveMyTeam(me.id, { ...team, score: team.score + points })
+}
+
+// ── prieteni și invitații ────────────────────────────────────────────────
+
+interface StoredInvite extends TeamInvite {
+  member_ids: string[]
+}
+
+function myFriendIds(meId: string): string[] {
+  return load<Record<string, string[]>>(FRIENDS_KEY, {})[meId] ?? []
+}
+
+function saveFriendIds(meId: string, ids: string[]) {
+  const all = load<Record<string, string[]>>(FRIENDS_KEY, {})
+  all[meId] = ids
+  save(FRIENDS_KEY, all)
+}
+
+function myInvites(meId: string): StoredInvite[] {
+  return load<Record<string, StoredInvite[]>>(INVITES_KEY, {})[meId] ?? []
+}
+
+function saveInvites(meId: string, list: StoredInvite[]) {
+  const all = load<Record<string, StoredInvite[]>>(INVITES_KEY, {})
+  all[meId] = list
+  save(INVITES_KEY, all)
+}
+
+/** Aceeași regulă ca la matching: prieteni doar din același festival și aceeași grupă. */
+function sameGroup(me: Profile, other: Profile) {
+  return other.festival_id === me.festival_id && other.age_group === me.age_group
+}
+
+function toFriend(bot: Profile, team: Team | null): Friend {
+  const inMyTeam = !!team?.members.some((m) => m.user_id === bot.id)
+  return { user_id: bot.id, display_name: bot.display_name, in_team: inMyTeam || botIndex(bot) === BOT_WITH_TEAM_INDEX }
+}
+
+/** Prietenul-bot invitat acceptă după câteva secunde (dacă invitația și locul încă există). */
+function scheduleFriendAccept(me: Profile, teamId: string, friendId: string) {
+  setTimeout(() => {
+    const team = loadTeams()[me.id]
+    if (!team || team.id !== teamId || !team.pending_invites.some((p) => p.user_id === friendId)) return
+    const fresh = currentProfile() ?? me
+    const members = [...team.members.map((m) => memberProfile(m.user_id, fresh)), memberProfile(friendId, fresh)].filter(
+      (m): m is Profile => !!m,
+    )
+    const next = withMembers({ ...team, pending_invites: team.pending_invites.filter((p) => p.user_id !== friendId) }, members)
+    saveMyTeam(me.id, next)
+    scheduleFollowUps(fresh, next)
+  }, FRIEND_ACCEPT_DELAY_MS)
+}
+
+/** Botul „cu gașca lui” te invită în echipa lui, ca să poți încerca și partea de acceptare. */
+function scheduleInviteFrom(me: Profile, bot: Profile) {
+  setTimeout(() => {
+    if (loadTeams()[me.id] || !myFriendIds(me.id).includes(bot.id)) return
+    const list = myInvites(me.id)
+    const teamId = `friends-${bot.id}`
+    if (list.some((i) => i.team_id === teamId)) return
+    // gașca lui: el și încă doi oameni din aceeași grupă
+    const mates = BOTS.filter((b) => sameGroup(me, b) && b.id !== bot.id && !b.is_ghost).slice(3, 5)
+    const member_ids = [bot.id, ...mates.map((m) => m.id)]
+    list.push({
+      team_id: teamId,
+      team_name: `Gașca lui ${bot.display_name}`,
+      color: '#26A69A',
+      from_name: bot.display_name,
+      members_count: member_ids.length,
+      member_ids,
+    })
+    saveInvites(me.id, list)
+  }, FRIEND_INVITES_YOU_DELAY_MS)
 }
 
 // ── implementarea contractului ───────────────────────────────────────────
@@ -188,6 +312,8 @@ export const teamMock: TeamApi = {
         icebreaker: null,
         members: [],
         common_artists: [],
+        origin: 'matching',
+        pending_invites: [],
       },
       [me, ...partners],
     )
@@ -228,5 +354,163 @@ export const teamMock: TeamApi = {
   onTeam(cb: (team: Team | null) => void): Unsubscribe {
     listeners.add(cb)
     return () => listeners.delete(cb)
+  },
+
+  // ── prieteni ──────────────────────────────────────────────────────────
+
+  async getFriendCode() {
+    await delay(50)
+    return friendCode(requireMe().id)
+  },
+
+  async getFriends() {
+    await delay(100)
+    const me = requireMe()
+    const team = loadTeams()[me.id] ?? null
+    return myFriendIds(me.id)
+      .map((id) => BOTS.find((b) => b.id === id))
+      .filter((b): b is Profile => !!b)
+      .map((b) => toFriend(b, team))
+  },
+
+  async addFriend(code: string) {
+    await delay(250)
+    const me = requireMe()
+    const clean = code.toUpperCase().replace(/[^A-Z0-9]/g, '')
+    const normalized = clean.startsWith('QU') ? `QU-${clean.slice(2)}` : `QU-${clean}`
+    if (!/^QU-[A-Z0-9]{4}$/.test(normalized)) throw new ApiError('BAD_INPUT', 'Codul are forma QU-XXXX.')
+    if (normalized === friendCode(me.id)) throw new ApiError('BAD_INPUT', 'Ăsta e codul tău. Cere-l pe al prietenului.')
+
+    const bot = BOTS.find((b) => friendCode(b.id) === normalized)
+    if (!bot) throw new ApiError('BAD_INPUT', 'Nu am găsit pe nimeni cu codul ăsta.')
+    // Mesajul nu spune grupa celuilalt: nu dezvăluim vârsta nimănui.
+    if (!sameGroup(me, bot)) {
+      throw new ApiError(
+        'FORBIDDEN',
+        'Codul e al cuiva de la alt festival sau din altă grupă de vârstă. Din motive de siguranță, prietenii trebuie să fie din aceeași grupă.',
+      )
+    }
+
+    const ids = myFriendIds(me.id)
+    if (!ids.includes(bot.id)) {
+      saveFriendIds(me.id, [...ids, bot.id])
+      if (botIndex(bot) === BOT_WITH_TEAM_INDEX) scheduleInviteFrom(me, bot)
+    }
+    return toFriend(bot, loadTeams()[me.id] ?? null)
+  },
+
+  async removeFriend(userId: string) {
+    await delay(150)
+    const me = requireMe()
+    saveFriendIds(
+      me.id,
+      myFriendIds(me.id).filter((id) => id !== userId),
+    )
+    const team = loadTeams()[me.id]
+    if (team?.pending_invites.some((p) => p.user_id === userId)) {
+      saveMyTeam(me.id, { ...team, pending_invites: team.pending_invites.filter((p) => p.user_id !== userId) })
+    }
+  },
+
+  // ── echipe din prieteni ───────────────────────────────────────────────
+
+  async createTeam(name: string) {
+    await delay(300)
+    const me = requireMe()
+    if (loadTeams()[me.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ești deja într-o echipă.')
+    const clean = name.trim().replace(/\s+/g, ' ')
+    if (clean.length < TEAM_NAME_MIN || clean.length > TEAM_NAME_MAX) {
+      throw new ApiError('BAD_INPUT', `Numele echipei trebuie să aibă între ${TEAM_NAME_MIN} și ${TEAM_NAME_MAX} caractere.`)
+    }
+    const team = withMembers(
+      {
+        id: crypto.randomUUID(),
+        name: clean,
+        color: randomOf(TEAM_COLORS),
+        queue_id: myQueue(),
+        age_group: me.age_group,
+        score: 0,
+        icebreaker: null,
+        members: [],
+        common_artists: [],
+        origin: 'friends',
+        pending_invites: [],
+      },
+      [me],
+    )
+    saveMyTeam(me.id, team)
+    return team
+  },
+
+  async inviteToTeam(userId: string) {
+    await delay(250)
+    const me = requireMe()
+    const team = loadTeams()[me.id]
+    if (!team) throw new ApiError('FORBIDDEN', 'Creează mai întâi o echipă sau intră într-una.')
+    if (!myFriendIds(me.id).includes(userId)) throw new ApiError('FORBIDDEN', 'Poți invita doar oameni din lista ta de prieteni.')
+    const bot = BOTS.find((b) => b.id === userId)
+    // verificarea de siguranță se repetă la invitație: lista de prieteni poate fi veche
+    if (!bot || !sameGroup(me, bot)) throw new ApiError('FORBIDDEN', 'Poți invita doar prieteni din grupa ta de vârstă.')
+    if (team.members.some((m) => m.user_id === userId)) throw new ApiError('BAD_INPUT', `${bot.display_name} e deja în echipă.`)
+    if (team.pending_invites.some((p) => p.user_id === userId)) {
+      throw new ApiError('BAD_INPUT', `L-ai invitat deja pe ${bot.display_name}.`)
+    }
+    if (botIndex(bot) === BOT_WITH_TEAM_INDEX) throw new ApiError('BAD_INPUT', `${bot.display_name} e deja în altă echipă.`)
+    if (team.members.length + team.pending_invites.length >= MAX_TEAM) {
+      throw new ApiError('TEAM_FULL', `Echipa are deja ${MAX_TEAM} locuri ocupate (membri și invitații).`)
+    }
+    const next = { ...team, pending_invites: [...team.pending_invites, { user_id: bot.id, display_name: bot.display_name }] }
+    saveMyTeam(me.id, next)
+    scheduleFriendAccept(me, team.id, bot.id)
+    return next
+  },
+
+  async getInvites() {
+    await delay(100)
+    const me = currentProfile()
+    if (!me) return []
+    return myInvites(me.id).map((i) => ({
+      team_id: i.team_id,
+      team_name: i.team_name,
+      color: i.color,
+      from_name: i.from_name,
+      members_count: i.members_count,
+    }))
+  },
+
+  async respondInvite(teamId: string, accept: boolean) {
+    await delay(250)
+    const me = requireMe()
+    const list = myInvites(me.id)
+    const invite = list.find((i) => i.team_id === teamId)
+    if (!invite) throw new ApiError('BAD_INPUT', 'Invitația nu mai există.')
+    saveInvites(
+      me.id,
+      list.filter((i) => i.team_id !== teamId),
+    )
+    if (!accept) return null
+    if (loadTeams()[me.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ieși mai întâi din echipa ta ca să intri în alta.')
+    if (invite.member_ids.length + 1 > MAX_TEAM) throw new ApiError('TEAM_FULL', 'Echipa s-a umplut între timp.')
+
+    const members = [...invite.member_ids.map((id) => BOTS.find((b) => b.id === id)), me].filter((m): m is Profile => !!m)
+    const team = withMembers(
+      {
+        id: invite.team_id,
+        name: invite.team_name,
+        color: invite.color,
+        queue_id: myQueue(),
+        age_group: me.age_group,
+        score: 0,
+        icebreaker: null,
+        members: [],
+        common_artists: [],
+        origin: 'friends',
+        pending_invites: [],
+      },
+      members,
+    )
+    saveMyTeam(me.id, team)
+    scheduleFollowUps(me, team)
+    return team
   },
 }
