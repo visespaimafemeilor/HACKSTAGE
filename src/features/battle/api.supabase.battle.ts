@@ -7,7 +7,7 @@ import { supabase } from '../../lib/supabase'
 import type { Api } from '../../services/api'
 import { toApiError } from '../../services/supabase-errors'
 import { ApiError, type Battle, type BattleMode, type BattleQuestion, type LeaderboardEntry, type OpenBattle } from '../../types'
-import { avatarUrl } from '../user/api.supabase.user'
+import { avatarUrls } from '../user/api.supabase.user'
 
 export type BattleSupabaseApi = Pick<
   Api,
@@ -69,12 +69,18 @@ type OpenBattleRow = Omit<OpenBattle, 'opponent'> & {
   opponent: Omit<OpenBattle['opponent'], 'avatar_url'> & { avatar_path: string | null }
 }
 
-export function toOpenBattle({ opponent: { avatar_path, ...o }, ...b }: OpenBattleRow): OpenBattle {
-  return { ...b, mode: b.mode ?? 'team', opponent: { ...o, size: Number(o.size), avatar_url: avatarUrl(avatar_path) } }
+export function toOpenBattle(
+  { opponent: { avatar_path, ...o }, ...b }: OpenBattleRow,
+  urls: Map<string, string> = new Map(),
+): OpenBattle {
+  const avatar_url = (avatar_path && urls.get(avatar_path)) || null
+  return { ...b, mode: b.mode ?? 'team', opponent: { ...o, size: Number(o.size), avatar_url } }
 }
 
 async function fetchOpenBattles(): Promise<OpenBattle[]> {
-  return ((await rpc<OpenBattleRow[] | null>('open_battles', {})) ?? []).map(toOpenBattle)
+  const rows = (await rpc<OpenBattleRow[] | null>('open_battles', {})) ?? []
+  const urls = await avatarUrls(rows.map((r) => r.opponent.avatar_path))
+  return rows.map((r) => toOpenBattle(r, urls))
 }
 
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {

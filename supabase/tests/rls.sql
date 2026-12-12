@@ -135,7 +135,8 @@ insert into public.reports (reporter, reported_user, team_id, reason) values
 
 -- ─── adevărul, citit ca postgres (fără RLS), pe TOATE rândurile din bază (inclusiv seed) ──
 create temp table truth_user as
-  select p.id, p.display_name as name, p.age_group as grp, p.festival_id as fest, tm.team_id as team
+  select p.id, p.display_name as name, p.age_group as grp, p.festival_id as fest, tm.team_id as team,
+         p.is_ghost as ghost
   from public.profiles p left join public.team_members tm on tm.user_id = p.id;
 create temp table truth_team as
   select t.id, t.age_group as grp, t.festival_id as fest from public.teams t;
@@ -164,8 +165,10 @@ begin
   -- ce ar trebui să vadă (ca postgres)
   select count(*) into e_prof from pg_temp.truth_user u
    where u.id = me.id or (me.team is not null and u.team = me.team);
+  -- colegii: doar dacă nu ești 14_15, colegul nu e 14_15 și nu e în ghost mode
   select count(*) into e_pos from public.positions po join pg_temp.truth_user u on u.id = po.user_id
-   where u.id = me.id or (me.team is not null and u.team = me.team);
+   where u.id = me.id
+      or (me.team is not null and u.team = me.team and me.grp <> '14_15' and u.grp <> '14_15' and not u.ghost);
   select count(*) into e_teams from pg_temp.truth_team t where t.grp = me.grp and t.fest = me.fest;
   select count(*) into e_tm from public.team_members tm join pg_temp.truth_team t on t.id = tm.team_id
    where t.grp = me.grp and t.fest = me.fest;
@@ -183,9 +186,11 @@ begin
     from public.profiles p join pg_temp.truth_user u on u.id = p.id;
   insert into pg_temp.results values (p_name, me.grp, 'profiles', v_vis, e_prof, v_leak);
 
-  -- positions: eu sau colegii de echipă
+  -- positions: eu sau colegii de echipă (fără ghost, fără 14_15)
   select count(*),
-         count(*) filter (where not (po.user_id = me.id or (me.team is not null and u.team = me.team))
+         count(*) filter (where not (po.user_id = me.id
+                                     or (me.team is not null and u.team = me.team and me.grp <> '14_15'
+                                         and u.grp <> '14_15' and not u.ghost))
                              or u.grp <> me.grp or u.fest <> me.fest)
     into v_vis, v_leak
     from public.positions po join pg_temp.truth_user u on u.id = po.user_id;

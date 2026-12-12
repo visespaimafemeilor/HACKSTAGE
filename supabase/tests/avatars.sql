@@ -39,7 +39,7 @@ create temp table p as select
 \echo '=== storage: fiecare scrie doar în folderul lui ==='
 select pg_temp.call('d1', format($$insert into storage.objects (bucket_id, name, owner_id) values ('avatars', %L, auth.uid()::text) returning to_jsonb(name)$$, (select ana from p))) like 'OK %' as ana_in_folderul_ei;
 select pg_temp.call('d1', format($$insert into storage.objects (bucket_id, name, owner_id) values ('avatars', %L, auth.uid()::text) returning to_jsonb(name)$$, (select radu from p))) as ana_in_folderul_lui_radu;
-select pg_temp.call('d2', $$select to_jsonb(count(*)) from storage.objects where bucket_id = 'avatars'$$) as radu_listeaza_pozele;
+select pg_temp.call('d2', $$select to_jsonb(count(*)) from storage.objects where bucket_id = 'avatars'$$) as radu_vede_pozele_din_grupa;  -- bucket privat: Radu (16_17) vede poza Anei (16_17)
 select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'avatars';
 
 \echo '=== set_avatar ==='

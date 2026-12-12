@@ -3,7 +3,7 @@
 import { supabase } from '../../lib/supabase'
 import type { Api } from '../../services/api'
 import { toApiError } from '../../services/supabase-errors'
-import { avatarUrl } from '../user/api.supabase.user'
+import { avatarUrls } from '../user/api.supabase.user'
 import { ApiError, type MemberPosition, type PlayerMarker, type QueueDensity, type TeamMarker } from '../../types'
 
 export type MapApi = Pick<Api, 'joinQueue' | 'getQueueDensity' | 'getTeamMarkers' | 'getPlayerMarkers' | 'getTeammatePositions'>
@@ -58,10 +58,12 @@ export const mapSupabase: MapApi = {
     const { data, error } = await supabase().rpc('player_markers', { p_festival: festival })
     if (error) throw toApiError(error)
     type Row = Omit<PlayerMarker, 'avatar_url'> & { avatar_path: string | null }
-    return ((data ?? []) as Row[]).map((p) => ({
+    const rows = (data ?? []) as Row[]
+    const urls = await avatarUrls(rows.map((p) => p.avatar_path))
+    return rows.map((p) => ({
       user_id: p.user_id,
       name: p.name,
-      avatar_url: avatarUrl(p.avatar_path),
+      avatar_url: (p.avatar_path && urls.get(p.avatar_path)) || null,
       queue_id: p.queue_id,
       x: p.x,
       y: p.y,
