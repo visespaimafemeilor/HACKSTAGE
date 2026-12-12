@@ -1,10 +1,12 @@
 // useBattle (RT-02): ține un battle la zi și spune în ce fază suntem.
 //
-// Contractul nu are încă un abonament Realtime pentru battle-uri, așa că hook-ul face ce cere
-// planul pentru fallback: polling cât timp provocarea așteaptă și, când expiră o întrebare,
-// fiecare client apelează nextQuestion (idempotent) cu un jitter de 0–400 ms. Primul apel câștigă.
+// Realtime (api.onBattle) aduce imediat orice schimbare: acceptarea, runda nouă, finalul.
+// Ca plasă de siguranță (și pe mock, unde onBattle nu face nimic): polling cât timp provocarea
+// așteaptă și, când expiră o întrebare, fiecare client apelează nextQuestion (idempotent) cu un
+// jitter de 0–400 ms. Primul apel câștigă; ceilalți primesc același rezultat.
 
 import { useCallback, useEffect, useState } from 'react'
+import { serverClockOffset } from '../../lib/supabase'
 import { api } from '../../services/api'
 import type { Battle, BattleQuestion } from '../../types'
 import { QUESTION_SECONDS } from './constants'
@@ -15,7 +17,15 @@ const POLL_MS = 1500
 
 /** Ora serverului. În mock e ora telefonului; pe backend se corectează din header-ul Date. */
 function serverNow() {
-  return Date.now()
+  return Date.now() + serverClockOffset()
+}
+
+/** Nu lăsa un update mai vechi (ajuns târziu) să-l înlocuiască pe unul mai nou. */
+function newer(prev: Battle | null, next: Battle): Battle {
+  if (!prev || prev.id !== next.id) return next
+  const rank = (b: Battle) => (b.status === 'finished' || b.status === 'declined' ? 2 : b.status === 'active' ? 1 : 0)
+  if (rank(next) !== rank(prev)) return rank(next) > rank(prev) ? next : prev
+  return next.current_q >= prev.current_q ? next : prev
 }
 
 export function useBattle(battleId: string) {
@@ -29,7 +39,8 @@ export function useBattle(battleId: string) {
 
   const refresh = useCallback(async () => {
     try {
-      setBattle(await api.nextQuestion(battleId))
+      const b = await api.nextQuestion(battleId)
+      setBattle((prev) => newer(prev, b))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Nu am putut încărca battle-ul.')
     }
@@ -42,7 +53,10 @@ export function useBattle(battleId: string) {
     return () => clearInterval(t)
   }, [refresh])
 
-  // cât timp provocarea așteaptă răspuns: polling
+  // Realtime: schimbările vin fără să întrebăm
+  useEffect(() => api.onBattle(battleId, (b) => setBattle((prev) => newer(prev, b))), [battleId])
+
+  // cât timp provocarea așteaptă răspuns: polling (plasă de siguranță pentru Realtime)
   useEffect(() => {
     if (battle?.status !== 'pending') return
     const t = setInterval(refresh, POLL_MS)

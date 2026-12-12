@@ -21,7 +21,10 @@ import nibiruQuestions from '../../data/festivals/nibiru/questions.json'
 import { QuestionSchema } from '../../data/schemas'
 import { QUESTIONS, type MockQuestion } from './data/questions'
 
-export type BattleApi = Pick<Api, 'challenge' | 'challengePlayer' | 'respond' | 'getQuestion' | 'submitAnswer' | 'nextQuestion'>
+export type BattleApi = Pick<
+  Api,
+  'challenge' | 'challengePlayer' | 'respond' | 'getQuestion' | 'submitAnswer' | 'nextQuestion' | 'onBattle'
+>
 
 const BATTLES_KEY = 'qu.battles'
 
@@ -259,6 +262,11 @@ export const battleMock: BattleApi = {
     }
     store(battle)
     return toPublic(battle)
+  },
+
+  // în mock nu e nimeni altcineva care să schimbe battle-ul: useBattle vede totul prin polling
+  onBattle() {
+    return () => {}
   },
 
   async respond(battleId: string, accept: boolean) {

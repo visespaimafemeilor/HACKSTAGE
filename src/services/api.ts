@@ -66,6 +66,8 @@ export interface Api {
   getQuestion(battleId: string): Promise<BattleQuestion>
   submitAnswer(battleId: string, idx: number, choice: number): Promise<{ ok: true }>
   nextQuestion(battleId: string): Promise<Battle>
+  /** Realtime: cb la fiecare schimbare a battle-ului (acceptare, rundă nouă, final). Pe mock nu face nimic. */
+  onBattle(battleId: string, cb: (battle: Battle) => void): Unsubscribe
 }
 
 const useMocks = import.meta.env.VITE_USE_MOCKS !== 'false'
