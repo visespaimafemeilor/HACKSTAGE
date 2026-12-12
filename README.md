@@ -1,6 +1,107 @@
 # QueueUp
 
-PWA pentru cozile de la festival (Beach, Please! și Nibiru): bilet → profil → hartă → echipă → battle.
+**Coada devine locul unde îți găsești gașca de festival.**
+
+QueueUp transformă timpul pierdut la cozile de la festival (Beach, Please! și Nibiru) într-o experiență
+socială: te potrivește cu oameni din aceeași coadă care ascultă aceeași muzică, iar apoi jucați
+quiz-uri muzicale în echipă, în timp real.
+
+🔗 **Încearcă aplicația:** https://queueup-alpha.vercel.app (de pe telefon; se poate instala pe ecranul principal)
+
+| | |
+|---|---|
+| **Categoria** | Evenimente live mai reușite · mai multă implicare a fanilor |
+| **Echipa** | Laura · Nicolae Bianca · VisVegetal |
+| **Stare** | Prototip funcțional, online, pe server real (nu machetă) |
+
+---
+
+## 🎯 Impact: ce problemă rezolvăm
+
+La festival stai mult la coadă: la intrare, la mâncare, la toalete, la roata panoramică. E timp pierdut,
+iar mulți vin singuri sau în grupuri mici și nu cunosc pe nimeni.
+
+| Pentru cine | Ce câștigă |
+|---|---|
+| **Fani** | Coada devine locul unde îți faci prieteni cu aceleași gusturi muzicale, în loc să stai pe telefon. |
+| **Festival** | Fani mai implicați, cozi mai suportabile, oameni care vor să revină. |
+| **Branduri și sponsori** | Battle-uri și premii sponsorizate; ecranul cu clasamentul live e spațiu natural de vizibilitate. |
+| **Artiști și organizatori** | Afli ce artiști ascultă publicul, la fiecare coadă. |
+
+## ✅ Funcționalitate: ce merge deja
+
+1. **Biletul.** Scanezi codul QR de pe bilet cu camera (sau dintr-o poză). Biletul e semnat digital, deci
+   nu poate fi falsificat, și ne spune festivalul și grupa de vârstă (14–15, 16–17, 18+).
+2. **Profilul.** Alegi un nume și artiștii pe care îi asculți. Fără cont, fără parolă.
+3. **Harta.** Vezi harta festivalului, cozile, cât de aglomerate sunt și unde stau echipele. Te pui la coadă
+   trăgând punctul tău pe hartă.
+4. **Echipa (2–6 oameni).**
+   - Aplicația îți propune oameni din aceeași coadă și de aceeași vârstă, cu gusturi muzicale apropiate.
+   - **Voi alegeți numele echipei**, iar **nimeni nu intră fără să accepte**. Dacă refuzi, nu ți se mai
+     propune aceeași echipă.
+   - Poți face echipă și cu prietenii, prin codul de prieten.
+   - Primiți o **întrebare de spart gheața generată cu AI** și vedeți artiștii pe care îi aveți în comun.
+5. **Battle.** Quiz muzical în timp real, între echipe sau 1 la 1. Alegeți câte întrebări și cât timp;
+   runda se încheie când au răspuns toți. Clasamentul zilei arată câștigătorii.
+6. **Proiectorul** (`/projector`). Pe ecranul mare din festival rulează live clasamentul echipelor.
+
+## 💡 Originalitate: ce e nou
+
+- Nu e încă o aplicație de festival cu program și hartă: e **socializare pe baza locului unde stai
+  (aceeași coadă) și a muzicii comune**.
+- Echipa se formează **doar cu acordul tuturor**, cu numele ales de membri.
+- **AI** care scrie întrebări de început personalizate după artiștii echipei.
+- Jocul leagă **telefonul din buzunar de ecranul mare** din festival, în timp real.
+
+## 🏭 Aplicabilitate: de ce poate fi folosit la un festival real
+
+- **Merge pe orice telefon**, fără instalare din App Store / Google Play (aplicație web instalabilă, PWA),
+  și se descurcă și cu semnal slab.
+- **Se leagă de bilete**: biletul e semnat criptografic și verificat pe server, deci se poate integra cu
+  sistemul de ticketing al festivalului. Fiecare bilet poate fi folosit o singură dată.
+- **Siguranță, ce cere orice organizator:**
+  - grupele de vârstă sunt separate pe server: un minor nu ajunge în echipă sau la battle cu un adult;
+  - copiii de 14–15 ani nu văd pozițiile nimănui pe hartă;
+  - pe hartă îți vezi doar colegii de echipă; **ghost mode** te ascunde oricând;
+  - buton de **raportare**;
+  - telefonul nu poate scrie direct în baza de date: toate regulile sunt verificate pe server.
+- **Se adaptează ușor:** harta, cozile și artiștii sunt date, nu cod. Biletele și întrebările merg deja pentru
+  Beach, Please! și Nibiru; harta e gata pentru Nibiru, iar un festival nou înseamnă doar o hartă nouă.
+- **Tehnologii folosite în industrie**, cu teste automate (vezi mai jos).
+
+## 🛠️ Cu ce e construit
+
+| Parte | Tehnologie |
+|---|---|
+| Aplicația | React 19 + TypeScript, Vite, Tailwind CSS, PWA |
+| Harta | Leaflet, cu harta festivalului și coordonate proprii |
+| Coduri QR | `html5-qrcode` (scanare), `qrcode` (generarea biletelor) |
+| Server și bază de date | Supabase: PostgreSQL, autentificare anonimă, Realtime, reguli de acces pe rânduri (RLS) |
+| Logica jocului | Funcții SQL pe server: potrivirea echipelor, battle-uri și punctaj, totul într-o singură tranzacție |
+| Funcții pe server | Edge Functions: `claim-ticket` (verifică biletul), `icebreaker` (întrebarea AI) |
+| AI | Google Gemini |
+| Găzduire | Vercel (site) + Supabase Cloud (bază de date) |
+| Calitate | Teste automate pentru aplicație (Vitest) și pentru server (teste SQL: securitate, echipe, battle, confidențialitate), teste cap-coadă, lint |
+
+## 🎬 Demo în 3 minute
+
+1. Scanezi un bilet de test de pe telefon (îl primiți de la noi la masă), alegi numele și artiștii.
+2. Pe hartă, tragi punctul tău la o coadă.
+3. **Găsește echipă** → scrii numele echipei → **Accept și intru** → apare întrebarea AI și artiștii comuni.
+4. Pornești un **battle** și răspunzi la o întrebare.
+5. Pe laptop, `/projector` arată clasamentul live.
+
+## 🚀 Ce urmează
+
+- integrare cu sistemul real de ticketing al festivalului;
+- premii și battle-uri sponsorizate de branduri;
+- mai multe festivaluri (o hartă nouă pentru fiecare);
+- date de aglomerare a cozilor din senzori sau scanări la intrare.
+
+---
+
+# Pentru dezvoltatori
+
 
 ## Rulare
 
