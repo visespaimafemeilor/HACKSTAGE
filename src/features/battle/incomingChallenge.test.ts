@@ -2,6 +2,7 @@
 // se acceptă sau se refuză prin respond, exact ca pe server.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Profile, Team } from '../../types'
+import { EMPTY_ABOUT } from '../user/aboutMe'
 
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', {
@@ -18,6 +19,7 @@ const me: Profile = {
   festival_id: 'nibiru',
   artists: ['Ian', 'Nane', 'Azteca'],
   is_ghost: false,
+  ...EMPTY_ABOUT,
 }
 const team: Team = {
   id: 'team-me',

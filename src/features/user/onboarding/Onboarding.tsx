@@ -2,6 +2,8 @@ import { lazy, Suspense, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ThemeToggle } from '../../../components/ThemeProvider'
 import { ArtistPicker } from '../ArtistPicker'
+import { AboutFields } from '../AboutPicker'
+import { EMPTY_ABOUT, fieldsReady, MUSIC_FIELDS, YOU_FIELDS } from '../aboutMe'
 import { Button, ErrorText, inputClass } from '../../../components/ui'
 import { Icon } from '../../../components/icons'
 import { Ticket } from '../../../components/Ticket'
@@ -13,15 +15,23 @@ import festivals from '../data/festivals.json'
 import { useSession } from '../session'
 import { parseTicket, type ParsedTicket } from '../ticket'
 import { api } from '../../../services/api'
-import { ApiError, ARTISTS_MAX, ARTISTS_MIN, DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, type Festival } from '../../../types'
+import {
+  ApiError,
+  ARTISTS_MAX,
+  ARTISTS_MIN,
+  DISPLAY_NAME_MAX,
+  DISPLAY_NAME_MIN,
+  type Festival,
+  type ProfileAbout,
+} from '../../../types'
 
 /** Model fix de „QR” pentru biletul desenat din primul pas (decorativ). */
 const QR_DOTS = [1,1,0,1,0,1, 1,0,1,1,0,0, 0,1,1,0,1,1, 1,0,0,1,1,0].map(Boolean)
 
 const QrScanner = lazy(() => import('./QrScanner').then((m) => ({ default: m.QrScanner })))
 
-type Step = 'ticket' | 'name' | 'artists'
-const STEPS: Step[] = ['ticket', 'name', 'artists']
+type Step = 'ticket' | 'name' | 'artists' | 'music' | 'you'
+const STEPS: Step[] = ['ticket', 'name', 'artists', 'music', 'you']
 
 const ERROR_TEXT: Partial<Record<string, string>> = {
   INVALID_TICKET: 'Biletul nu e valid. Verifică dacă ai scanat codul QU1 corect.',
@@ -40,6 +50,8 @@ export function Onboarding() {
   const [ticket, setTicket] = useState<ParsedTicket | null>(null)
   const [name, setName] = useState('')
   const [artists, setArtists] = useState<string[]>([])
+  // română bifată din start: aproape toți o vorbesc, dar se poate scoate
+  const [about, setAbout] = useState<ProfileAbout>({ ...EMPTY_ABOUT, languages: ['ro'] })
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -53,7 +65,7 @@ export function Onboarding() {
     setSubmitting(true)
     setError(null)
     try {
-      const profile = await api.claimTicket({ ticket: ticket.raw, displayName: name.trim(), artists })
+      const profile = await api.claimTicket({ ticket: ticket.raw, displayName: name.trim(), artists, about })
       setProfile(profile)
       navigate('/me', { replace: true })
     } catch (e) {
@@ -86,7 +98,7 @@ export function Onboarding() {
           </span>
         )}
         <div className="ml-auto flex items-center gap-3">
-          <p className="flex items-center gap-1.5" aria-label={`Pasul ${STEPS.indexOf(step) + 1} din 3`}>
+          <p className="flex items-center gap-1.5" aria-label={`Pasul ${STEPS.indexOf(step) + 1} din ${STEPS.length}`}>
             {STEPS.map((st, i) => (
               <span
                 key={st}
@@ -159,8 +171,38 @@ export function Onboarding() {
           </p>
           <ArtistPicker value={artists} onChange={setArtists} />
           <div className="sticky bottom-0 mt-auto flex flex-col gap-3 bg-bg pt-6 pb-2">
+            <Button className="w-full" onClick={() => setStep('music')} disabled={artists.length < ARTISTS_MIN}>
+              Continuă
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === 'music' && (
+        <div className="flex flex-1 flex-col">
+          <h1 className="page-title">Ce-ți mai place?</h1>
+          <p className="mt-2 mb-8 text-muted">
+            Gusturile tale în afară de line-up. Te potrivim mai bine cu oamenii din coadă.
+          </p>
+          <AboutFields fields={MUSIC_FIELDS} value={about} onChange={setAbout} />
+          <div className="sticky bottom-0 mt-auto flex flex-col gap-3 bg-bg pt-6 pb-2">
+            <Button className="w-full" onClick={() => setStep('you')} disabled={!fieldsReady(MUSIC_FIELDS, about)}>
+              Continuă
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === 'you' && (
+        <div className="flex flex-1 flex-col">
+          <h1 className="page-title">Despre tine</h1>
+          <p className="mt-2 mb-8 text-muted">
+            Le vede doar echipa ta. Le poți schimba oricând din „Eu”.
+          </p>
+          <AboutFields fields={YOU_FIELDS} value={about} onChange={setAbout} />
+          <div className="sticky bottom-0 mt-auto flex flex-col gap-3 bg-bg pt-6 pb-2">
             <ErrorText>{error}</ErrorText>
-            <Button className="w-full" onClick={finish} loading={submitting} disabled={artists.length < ARTISTS_MIN}>
+            <Button className="w-full" onClick={finish} loading={submitting} disabled={!fieldsReady(YOU_FIELDS, about)}>
               Intră în QueueUp
             </Button>
           </div>

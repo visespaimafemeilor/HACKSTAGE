@@ -18,6 +18,7 @@ import {
 import festivals from './data/festivals.json'
 import { AVATAR_MAX_BYTES, AVATAR_TYPE, blobToDataUrl } from './avatarImage'
 import { computeAgeGroup, hmacHex, parseTicket } from './ticket'
+import { aboutFromPatch, aboutOf, aboutPatchError, cleanAbout } from './aboutMe'
 
 export type UserApi = Pick<Api, 'getSession' | 'claimTicket' | 'updateProfile' | 'setAvatar' | 'removeAvatar' | 'signOut'>
 
@@ -35,7 +36,9 @@ function sessionTid(): string | null {
 export function currentProfile(): Profile | null {
   const tid = sessionTid()
   if (!tid) return null
-  return load<Record<string, Profile>>(CLAIMS_KEY, {})[tid] ?? null
+  const p = load<Record<string, Profile>>(CLAIMS_KEY, {})[tid]
+  // profilurile salvate înainte de întrebările „despre tine” nu au câmpurile
+  return p ? { ...p, ...aboutOf(p) } : null
 }
 
 function validateName(name: unknown): string {
@@ -71,7 +74,7 @@ export const userMock: UserApi = {
   },
 
   // Oglinda Edge Function claim-ticket.
-  async claimTicket({ ticket, displayName, artists }: ClaimTicketRequest) {
+  async claimTicket({ ticket, displayName, artists, about }: ClaimTicketRequest) {
     await delay()
     const parsed = parseTicket(ticket ?? '')
     if (!parsed) throw new ApiError('INVALID_TICKET', 'Biletul nu are formatul corect.')
@@ -84,6 +87,8 @@ export const userMock: UserApi = {
 
     const name = validateName(displayName)
     const list = validateArtists(artists)
+    const answers = about === undefined || about === null ? null : cleanAbout(about)
+    if (typeof answers === 'string') throw new ApiError('BAD_INPUT', answers)
 
     const age_group = computeAgeGroup(parsed.payload.bd, festival.starts_on)
     if (!age_group) throw new ApiError('FORBIDDEN', 'QueueUp e disponibil de la 14 ani.')
@@ -93,8 +98,9 @@ export const userMock: UserApi = {
 
     // Același bilet pe alt dispozitiv / după instalarea PWA: profilul rămâne legat de tid.
     // Grupa și festivalul nu se schimbă niciodată; numele și artiștii se pot actualiza.
+    // Fără răspunsuri (aplicație veche): la profil nou rămân goale, la unul existent rămân cum erau.
     const profile: Profile = existing
-      ? { ...existing, display_name: name, artists: list }
+      ? { ...existing, ...aboutOf(existing), ...(answers ?? {}), display_name: name, artists: list }
       : {
           id: uuid(),
           display_name: name,
@@ -102,6 +108,7 @@ export const userMock: UserApi = {
           festival_id: festival.id,
           artists: list,
           is_ghost: false,
+          ...aboutOf(answers ?? {}),
         }
 
     claims[parsed.payload.tid] = profile
@@ -116,8 +123,10 @@ export const userMock: UserApi = {
     const me = currentProfile()
     if (!tid || !me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
 
-    // Ca grant update (display_name, artists, is_ghost): orice alt câmp e ignorat.
-    const next: Profile = { ...me }
+    // Ca grant update (display_name, artists, is_ghost + răspunsurile „despre tine”): orice alt câmp e ignorat.
+    const bad = aboutPatchError(patch)
+    if (bad) throw new ApiError('BAD_INPUT', bad)
+    const next: Profile = { ...me, ...aboutFromPatch(patch) }
     if (patch.display_name !== undefined) next.display_name = validateName(patch.display_name)
     if (patch.artists !== undefined) next.artists = validateArtists(patch.artists)
     if (patch.is_ghost !== undefined) next.is_ghost = Boolean(patch.is_ghost)

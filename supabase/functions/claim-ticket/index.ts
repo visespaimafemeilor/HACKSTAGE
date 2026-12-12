@@ -1,7 +1,9 @@
 // Edge Function claim-ticket (BE-04)
-// request : {"ticket": "QU1....", "displayName": "Ana", "artists": ["Ian", ...]}
+// request : {"ticket": "QU1....", "displayName": "Ana", "artists": ["Ian", ...],
+//            "about": {"genres": [...], "interests": [...], "languages": [...], "looking_for": [...],
+//                      "festival_vibe": "...", "social_style": "...", "play_style": "..."}}   (about e opțional)
 //           Authorization: Bearer <JWT-ul utilizatorului anonim>
-// response: Profile {"id", "display_name", "age_group", "festival_id", "artists", "is_ghost"}
+// response: Profile {"id", "display_name", "age_group", "festival_id", "artists", "is_ghost", + câmpurile din about}
 // erori   : 400 INVALID_TICKET | TICKET_USED | BAD_INPUT, 401 UNAUTHENTICATED, 403 FORBIDDEN
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -40,7 +42,7 @@ Deno.serve(async (req) => {
   if (userErr || !userData.user) return apiError('UNAUTHENTICATED', 'Sesiune invalidă.', 401)
 
   // 2) corpul cererii
-  let body: { ticket?: unknown; displayName?: unknown; artists?: unknown }
+  let body: { ticket?: unknown; displayName?: unknown; artists?: unknown; about?: unknown }
   try {
     body = await req.json()
   } catch {
@@ -51,6 +53,10 @@ Deno.serve(async (req) => {
   }
   if (!body.artists.every((a) => typeof a === 'string')) {
     return apiError('BAD_INPUT', 'Artiștii trebuie să fie text.')
+  }
+  // valorile din about le verifică claim_ticket (doar cele din listele cunoscute); aici doar forma
+  if (body.about !== undefined && body.about !== null && (typeof body.about !== 'object' || Array.isArray(body.about))) {
+    return apiError('BAD_INPUT', 'Răspunsurile despre tine nu sunt valide.')
   }
 
   // 3) semnătura biletului: un bilet editat nu trece de aici
@@ -65,6 +71,7 @@ Deno.serve(async (req) => {
     p_birth_date: payload.bd,
     p_display_name: body.displayName,
     p_artists: body.artists,
+    p_about: body.about ?? null,
   })
 
   if (error) {
@@ -82,5 +89,12 @@ Deno.serve(async (req) => {
     festival_id: p.festival_id,
     artists: p.artists,
     is_ghost: p.is_ghost,
+    genres: p.genres,
+    interests: p.interests,
+    languages: p.languages,
+    looking_for: p.looking_for,
+    festival_vibe: p.festival_vibe,
+    social_style: p.social_style,
+    play_style: p.play_style,
   })
 })

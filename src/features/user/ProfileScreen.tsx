@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { ArtistPicker } from './ArtistPicker'
+import { AboutFields, AboutSummary } from './AboutPicker'
+import { aboutOf, ALL_FIELDS, fieldsReady, isAboutComplete } from './aboutMe'
 import { Avatar } from './Avatar'
 import { resizeAvatar } from './avatarImage'
 import { Button, ErrorText, inputClass, Section, Toggle } from '../../components/ui'
@@ -9,16 +11,24 @@ import festivals from './data/festivals.json'
 import { useSession } from './session'
 import { AGE_GROUP_LABEL } from './ticket'
 import { api } from '../../services/api'
-import { ARTISTS_MIN, DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, type Festival, type ProfilePatch } from '../../types'
+import {
+  ARTISTS_MIN,
+  DISPLAY_NAME_MAX,
+  DISPLAY_NAME_MIN,
+  type Festival,
+  type ProfileAbout,
+  type ProfilePatch,
+} from '../../types'
 
 const formatDate = (iso: string) =>
   new Date(iso + 'T12:00:00').toLocaleDateString('ro-RO', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export function ProfileScreen() {
   const { profile, setProfile, signOut } = useSession()
-  const [editing, setEditing] = useState<'name' | 'artists' | null>(null)
+  const [editing, setEditing] = useState<'name' | 'artists' | 'about' | null>(null)
   const [name, setName] = useState('')
   const [artists, setArtists] = useState<string[]>([])
+  const [about, setAbout] = useState<ProfileAbout>(() => aboutOf({}))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -26,6 +36,8 @@ export function ProfileScreen() {
 
   if (!profile) return null
   const festival = (festivals as Festival[]).find((f) => f.id === profile.festival_id)
+  const myAbout = aboutOf(profile)
+  const aboutDone = isAboutComplete(myAbout)
 
   async function save(patch: ProfilePatch) {
     setSaving(true)
@@ -226,6 +238,49 @@ export function ProfileScreen() {
               </li>
             ))}
           </ul>
+        )}
+      </Section>
+
+      <Section
+        title="Despre mine"
+        description={
+          aboutDone
+            ? 'Le vede doar echipa ta. Contează la potrivire, pe lângă artiști.'
+            : 'Răspunde la câteva întrebări ca să te potrivim cu oameni pe gustul tău.'
+        }
+        aside={
+          editing !== 'about' &&
+          aboutDone &&
+          editButton(() => {
+            setAbout(myAbout)
+            setEditing('about')
+          }, 'răspunsurile despre tine')
+        }
+      >
+        {editing === 'about' ? (
+          <div className="flex flex-col gap-6">
+            <AboutFields fields={ALL_FIELDS} value={about} onChange={setAbout} />
+            <div className="sticky bottom-0 flex gap-2 bg-bg py-3">
+              <Button type="button" variant="secondary" className="flex-1" onClick={() => setEditing(null)}>
+                Anulează
+              </Button>
+              <Button className="flex-1" loading={saving} disabled={!fieldsReady(ALL_FIELDS, about)} onClick={() => save(about)}>
+                Salvează
+              </Button>
+            </div>
+          </div>
+        ) : aboutDone ? (
+          <AboutSummary about={myAbout} />
+        ) : (
+          <Button
+            className="w-full"
+            onClick={() => {
+              setAbout(myAbout.languages.length ? myAbout : { ...myAbout, languages: ['ro'] })
+              setEditing('about')
+            }}
+          >
+            Completează profilul
+          </Button>
         )}
       </Section>
 

@@ -21,9 +21,10 @@ import {
 import userArtists from '../user/data/artists.json'
 import { currentProfile } from '../user/api.mock.user'
 import {
-  DENSITY_TICK_MS, TEAM_COLORS, centerOf, commonArtists, densityFor, generateWorld, jaccard,
+  DENSITY_TICK_MS, TEAM_COLORS, centerOf, commonArtists, densityFor, generateWorld,
   type MockTeam,
 } from './mock/world'
+import { matchScore } from '../user/aboutMe'
 
 export type MapApi = Pick<Api, 'joinQueue' | 'getQueueDensity' | 'getTeamMarkers' | 'getPlayerMarkers' | 'getTeammatePositions'>
 
@@ -308,7 +309,12 @@ export async function findTeamInMapWorld(name: string): Promise<TeamMatchProposa
   if (!pos) throw new ApiError('NOT_IN_QUEUE', 'Intră întâi într-o coadă.')
   if (stored.teamOf[p.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ești deja într-o echipă.')
   if (p.is_ghost) throw new ApiError('FORBIDDEN', 'Ești în ghost mode. Dezactivează-l din „Eu” ca să intri într-o echipă.')
-  const artistsOf = (id: string) => memberInfo(id, p)?.artists ?? []
+  // scorul de potrivire ca match_score() de pe server: artiști + răspunsurile „despre tine”
+  const scoreOf = (id: string) => {
+    const b = botById.get(id)
+    if (b) return matchScore(b, p)
+    return matchScore({ artists: memberInfo(id, p)?.artists ?? [] }, p)
+  }
   // ce ai refuzat (sau cine te-a refuzat) în ultimele 30 de minute nu ți se mai propune
   const declines = recentDeclines(p.id)
   const declinedTeams = new Set(
@@ -325,7 +331,7 @@ export async function findTeamInMapWorld(name: string): Promise<TeamMatchProposa
         (proposal) => proposal.active && proposal.target_team_id === t.id,
       ).length < MAX_TEAM,
     )
-    .map((t) => ({ t, score: t.member_ids.reduce((s, id) => s + jaccard(artistsOf(id), p.artists), 0) / t.member_ids.length }))
+    .map((t) => ({ t, score: t.member_ids.reduce((s, id) => s + scoreOf(id), 0) / t.member_ids.length }))
     .sort((a, b) => b.score - a.score || b.t.member_ids.length - a.t.member_ids.length)[0]?.t
   const existingMembers = existing?.member_ids ?? []
   const partners = existing ? [] : world.bots
@@ -337,7 +343,7 @@ export async function findTeamInMapWorld(name: string): Promise<TeamMatchProposa
       !declinedPeople.has(b.id) &&
       !Object.values(stored.proposals).some((proposal) => proposal.active && proposal.participant_ids.includes(b.id)),
     )
-    .sort((a, b) => jaccard(b.artists, p.artists) - jaccard(a.artists, p.artists))
+    .sort((a, b) => matchScore(b, p) - matchScore(a, p))
     .slice(0, 4)
   if (!existing && !partners.length) return null
   const memberIds = existing

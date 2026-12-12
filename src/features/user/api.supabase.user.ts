@@ -6,8 +6,10 @@ import { supabase } from '../../lib/supabase'
 import { toApiError } from '../../services/supabase-errors'
 import type { Profile } from '../../types'
 import type { UserApi } from './api.mock.user'
+import { aboutPatchError } from './aboutMe'
 
-const PROFILE_COLS = 'id, display_name, age_group, festival_id, artists, is_ghost, avatar_path'
+const PROFILE_COLS =
+  'id, display_name, age_group, festival_id, artists, is_ghost, avatar_path, genres, interests, languages, looking_for, festival_vibe, social_style, play_style'
 const AVATARS = 'avatars'
 
 // Bucket-ul e privat: o poză se vede doar cu URL semnat, iar Storage semnează doar pozele din festivalul și
@@ -87,6 +89,9 @@ export const userSupabase: UserApi = {
   },
 
   async updateProfile(patch) {
+    // aceleași reguli ca constrângerile din baza de date, dar cu un mesaj pe care îl înțelege omul
+    const bad = aboutPatchError(patch)
+    if (bad) throw toApiError({ message: 'BAD_INPUT', details: bad })
     const uid = await ensureUser()
     const { data, error } = await supabase().from('profiles').update(patch).eq('id', uid).select(PROFILE_COLS).single()
     if (error) throw toApiError(error)

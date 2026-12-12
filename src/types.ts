@@ -10,8 +10,22 @@ export interface Festival {
   starts_on: string
 }
 
+/**
+ * Răspunsurile „despre tine” de la onboarding, folosite la potrivirea cu alți oameni (match_score).
+ * Valorile sunt id-urile din src/features/user/aboutMe.ts. Profilurile făcute înainte au listele goale și null.
+ */
+export interface ProfileAbout {
+  genres: string[]
+  interests: string[]
+  languages: string[]
+  looking_for: string[]
+  festival_vibe: string | null
+  social_style: string | null
+  play_style: string | null
+}
+
 /** Răspunsul claim-ticket. age_group vine doar de la server, nu se poate modifica. */
-export interface Profile {
+export interface Profile extends ProfileAbout {
   id: string
   display_name: string
   age_group: AgeGroup
@@ -23,12 +37,14 @@ export interface Profile {
 }
 
 /** Singurele câmpuri pe care utilizatorul le poate schimba (grant update pe profiles). */
-export type ProfilePatch = Partial<Pick<Profile, 'display_name' | 'artists' | 'is_ghost'>>
+export type ProfilePatch = Partial<Pick<Profile, 'display_name' | 'artists' | 'is_ghost'> & ProfileAbout>
 
 export interface ClaimTicketRequest {
   ticket: string
   displayName: string
   artists: string[]
+  /** opțional, ca o versiune veche a aplicației (PWA din cache) să poată intra în continuare */
+  about?: ProfileAbout
 }
 
 export interface TeamMember {

@@ -6,12 +6,13 @@ import type { Queue } from '../../../data/schemas';
 import { centroid, randomPointInPolygon } from '../../../lib/geo';
 import type { PixelTuple } from '../../../lib/mapCoords';
 import { hashString, mulberry32 } from '../../../lib/rng';
-import type { AgeGroup, QueueDensity } from '../../../types';
+import type { AgeGroup, ProfileAbout, QueueDensity } from '../../../types';
+import { mockAbout } from '../../../services/mock-about';
 
 export const WORLD_SEED = 42;
 export const DENSITY_TICK_MS = 10_000;
 
-export interface Bot {
+export interface Bot extends ProfileAbout {
   id: string;
   display_name: string;
   age_group: AgeGroup;
@@ -79,8 +80,10 @@ export function generateWorld(queues: Queue[], artistNames: string[], seed = WOR
   const makeBot = (age: AgeGroup, q: Queue, core: string[] = [], team_id: string | null = null): Bot => {
     const [x, y] = randomPointInPolygon(q.polygon, rng);
     const i = n++;
+    const id = `bot-${String(i + 1).padStart(2, '0')}`;
     return {
-      id: `bot-${String(i + 1).padStart(2, '0')}`,
+      ...mockAbout(id),
+      id,
       display_name: FIRST_NAMES[i % FIRST_NAMES.length] + (i >= FIRST_NAMES.length ? ` ${Math.floor(i / FIRST_NAMES.length) + 1}` : ''),
       age_group: age, artists: pickArtists(artistNames, rng, core), queue_id: q.id, x, y,
       is_ghost: rng() < 0.08, team_id,

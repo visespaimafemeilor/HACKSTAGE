@@ -3,6 +3,7 @@
 // Gusturile sunt alese pe „familii” de artiști, ca scorul Jaccard să difere vizibil între boți.
 
 import type { AgeGroup, FestivalId, Profile } from '../../../types'
+import { mockAbout } from '../../../services/mock-about'
 
 const FESTIVALS: FestivalId[] = ['beach-please', 'nibiru']
 const GROUPS: AgeGroup[] = ['14_15', '16_17', '18_plus']
@@ -46,14 +47,16 @@ function makeBots(): Profile[] {
         const main = TASTES[(i + seed) % TASTES.length]
         const second = TASTES[(i + seed + 1) % TASTES.length]
         const artists = [...new Set([...pick(main, 3, rand), ...pick(second, 1 + Math.floor(rand() * 2), rand)])]
+        const id = `bot-${festival_id}-${age_group}-${i}`
         bots.push({
-          id: `bot-${festival_id}-${age_group}-${i}`,
+          id,
           display_name: NAMES[(i * 5 + seed) % NAMES.length],
           age_group,
           festival_id,
           artists,
           // ultimul bot din fiecare grupă e în ghost mode: nu trebuie să apară niciodată în echipe
           is_ghost: i === 6,
+          ...mockAbout(id),
         })
       }
     }
