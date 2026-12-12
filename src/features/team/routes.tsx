@@ -1,4 +1,4 @@
-import { Placeholder } from '../../components/AppShell'
 import type { AppRoute } from '../../routes'
+import { TeamScreen } from './TeamScreen'
 
-export const teamRoutes: AppRoute[] = [{ path: '/team', element: <Placeholder title="Echipa mea" task="FE-07" /> }]
+export const teamRoutes: AppRoute[] = [{ path: '/team', element: <TeamScreen /> }]

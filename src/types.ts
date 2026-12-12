@@ -34,6 +34,9 @@ export interface TeamMember {
   display_name: string
 }
 
+/** matching = format de match_user; friends = creat de un utilizator, cu prieteni invitați */
+export type TeamOrigin = 'matching' | 'friends'
+
 export interface Team {
   id: string
   name: string
@@ -44,6 +47,26 @@ export interface Team {
   icebreaker: string | null
   members: TeamMember[]
   common_artists: string[]
+  origin: TeamOrigin
+  /** prieteni invitați care n-au răspuns încă; ocupă loc în cele 6 */
+  pending_invites: TeamMember[]
+}
+
+/** Un prieten adăugat prin codul lui. Doar din același festival și aceeași grupă de vârstă. */
+export interface Friend {
+  user_id: string
+  display_name: string
+  /** e deja într-o echipă (a ta sau alta), deci nu poate fi invitat */
+  in_team: boolean
+}
+
+/** O invitație primită într-o echipă de prieteni. */
+export interface TeamInvite {
+  team_id: string
+  team_name: string
+  color: string
+  from_name: string
+  members_count: number
 }
 
 export interface QueueDensity {
@@ -93,6 +116,7 @@ export type ApiErrorCode =
   | 'NOT_IN_QUEUE'
   | 'ALREADY_IN_TEAM'
   | 'FORBIDDEN'
+  | 'TEAM_FULL'
   | 'UNAUTHENTICATED'
   | 'NOT_IMPLEMENTED'
 
@@ -109,3 +133,7 @@ export const ARTISTS_MIN = 3
 export const ARTISTS_MAX = 10
 export const DISPLAY_NAME_MIN = 2
 export const DISPLAY_NAME_MAX = 20
+/** maximum de oameni într-o echipă, inclusiv invitațiile în așteptare */
+export const TEAM_MAX = 6
+export const TEAM_NAME_MIN = 3
+export const TEAM_NAME_MAX = 24

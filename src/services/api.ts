@@ -5,10 +5,12 @@ import type {
   Battle,
   BattleQuestion,
   ClaimTicketRequest,
+  Friend,
   Profile,
   ProfilePatch,
   QueueDensity,
   Team,
+  TeamInvite,
   TeamMarker,
 } from '../types'
 import { mockApi } from './api.mock'
@@ -37,6 +39,21 @@ export interface Api {
   leaveTeam(): Promise<void>
   reportUser(userId: string, reason: string): Promise<void>
   onTeam(cb: (team: Team | null) => void): Unsubscribe
+
+  // ── prieteni și echipe din prieteni ─────────────────────────────────
+  /** Codul tău scurt (ex. QU-7K3F), pe care îl dai prietenilor ca să te adauge. */
+  getFriendCode(): Promise<string>
+  getFriends(): Promise<Friend[]>
+  /** Doar prieteni din același festival și aceeași grupă de vârstă, altfel FORBIDDEN. */
+  addFriend(code: string): Promise<Friend>
+  removeFriend(userId: string): Promise<void>
+  /** Echipă nouă cu tine ca singur membru; matching-ul nu adaugă străini în ea. */
+  createTeam(name: string): Promise<Team>
+  /** Invită un prieten în echipa ta; TEAM_FULL dacă membrii + invitațiile ar trece de 6. */
+  inviteToTeam(userId: string): Promise<Team>
+  getInvites(): Promise<TeamInvite[]>
+  /** Accept = intri în echipă (dacă mai e loc); refuz = invitația dispare. */
+  respondInvite(teamId: string, accept: boolean): Promise<Team | null>
 
   // ── battle (RT-01..06) ──────────────────────────────────────────────
   challenge(teamId: string): Promise<Battle>

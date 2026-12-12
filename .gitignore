@@ -24,3 +24,6 @@ dist-ssr
 *.sw?
 
 .env
+
+# biletele generate cu QR (se refac oricand cu: npm run tickets)
+tickets/

@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "@anthropic-ai/sdk": "npm:@anthropic-ai/sdk@1.20.0",
+    "@google/genai": "npm:@google/genai@3.9.0"
+  }
+}

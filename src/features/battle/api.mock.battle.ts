@@ -1,14 +1,248 @@
-// Mock pentru battle (RT-01), cu adversar simulat.
+// Mock pentru battle (RT-01), cu adversar simulat. Oglinda Edge Functions battle-challenge,
+// battle-respond, battle_question, submit-answer și battle-next din planul tehnic.
+//
+// Ca pe server:
+//   - doar echipe din același festival și aceeași grupă se pot provoca, altfel FORBIDDEN;
+//   - clientul trimite doar `choice`; corectitudinea și timpul se calculează aici;
+//   - nextQuestion e idempotent: avansează doar dacă a trecut q_ends_at, deci oricâte apeluri
+//     simultane produc un singur avans;
+//   - scorul unei runde: 500 + 500 × (timp rămas / 15 s) pentru un răspuns corect, iar scorul
+//     echipei = suma / numărul de membri (o echipă de 6 nu are avantaj față de una de 3).
 
 import type { Api } from '../../services/api'
-import { notImplemented } from '../../services/mock-utils'
+import { delay, load, save } from '../../services/mock-utils'
+import { ApiError, type Battle, type Team } from '../../types'
+import { mapMock } from '../map/api.mock.map'
+import { addTeamScore } from '../team/api.mock.team'
+import { currentProfile } from '../user/api.mock.user'
+import { QUESTION_SECONDS, REVEAL_SECONDS, TOTAL_QUESTIONS } from './constants'
+import { QUESTIONS } from './data/questions'
 
 export type BattleApi = Pick<Api, 'challenge' | 'respond' | 'getQuestion' | 'submitAnswer' | 'nextQuestion'>
 
+const BATTLES_KEY = 'qu.battles'
+
+const INTRO_SECONDS = 3 // între „acceptat” și prima întrebare
+const ACCEPT_AFTER_MS = 2500 // echipa de boți acceptă singură (RT-08)
+const ANSWER_GRACE_MS = 300 // toleranță pentru latența rețelei la ultimul moment
+const BOT_ACCURACY_MINE = 0.6
+const BOT_ACCURACY_OPPONENT = 0.55
+
+interface StoredBattle extends Battle {
+  questions: number[] // indici în QUESTIONS
+  accept_at: number // ms
+  my_side: 'a' | 'b'
+  my_members: number
+  opp_members: number
+  answers: Record<number, { choice: number; at: number }> // răspunsurile mele, pe runde
+}
+
+// ── utilitare ────────────────────────────────────────────────────────────
+
+const iso = (ms: number) => new Date(ms).toISOString()
+const ms = (isoDate: string) => new Date(isoDate).getTime()
+
+/** Număr pseudo-aleator stabil pentru (battle, rundă, jucător): replay-ul dă același scor. */
+function seeded(key: string): number {
+  let h = 2166136261
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619)
+  h = Math.imul(h ^ (h >>> 15), 2246822507)
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296
+}
+
+function pointsFor(correct: boolean, answeredAt: number, roundEnd: number): number {
+  if (!correct) return 0
+  const remaining = Math.max(0, Math.min(QUESTION_SECONDS, (roundEnd - answeredAt) / 1000))
+  return Math.round(500 + 500 * (remaining / QUESTION_SECONDS))
+}
+
+/** Punctajul unui bot: răspunde corect cu probabilitatea `accuracy`, după 2–13 s. */
+function botPoints(key: string, accuracy: number, roundEnd: number): number {
+  const correct = seeded(`${key}:ok`) < accuracy
+  const answeredAt = roundEnd - QUESTION_SECONDS * 1000 + (2 + seeded(`${key}:t`) * 11) * 1000
+  return pointsFor(correct, answeredAt, roundEnd)
+}
+
+function loadBattles(): Record<string, StoredBattle> {
+  return load<Record<string, StoredBattle>>(BATTLES_KEY, {})
+}
+
+function store(b: StoredBattle) {
+  const all = loadBattles()
+  all[b.id] = b
+  save(BATTLES_KEY, all)
+}
+
+function toPublic(b: StoredBattle): Battle {
+  const { id, team_a, team_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, last_reveal } = b
+  return { id, team_a, team_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, last_reveal }
+}
+
+function myTeam(): Team | null {
+  const me = currentProfile()
+  if (!me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
+  return load<Record<string, Team>>('qu.teams', {})[me.id] ?? null
+}
+
+function getBattle(battleId: string): StoredBattle {
+  const team = myTeam()
+  const b = loadBattles()[battleId]
+  // ca RLS-ul „my battles”: vezi doar battle-urile echipei tale
+  if (!b || !team || (b.team_a !== team.id && b.team_b !== team.id)) {
+    throw new ApiError('FORBIDDEN', 'Battle-ul nu există sau nu e al echipei tale.')
+  }
+  return b
+}
+
+/** Punctează runda curentă pentru ambele echipe. */
+function scoreRound(b: StoredBattle, roundEnd: number) {
+  const q = QUESTIONS[b.questions[b.current_q]]
+  const mine = b.answers[b.current_q]
+  let myTotal = mine ? pointsFor(mine.choice === q.correct, mine.at, roundEnd) : 0
+  for (let i = 1; i < b.my_members; i++) myTotal += botPoints(`${b.id}:${b.current_q}:mine:${i}`, BOT_ACCURACY_MINE, roundEnd)
+  let oppTotal = 0
+  for (let i = 0; i < b.opp_members; i++) oppTotal += botPoints(`${b.id}:${b.current_q}:opp:${i}`, BOT_ACCURACY_OPPONENT, roundEnd)
+
+  const myRound = Math.round(myTotal / b.my_members)
+  const oppRound = Math.round(oppTotal / b.opp_members)
+  if (b.my_side === 'a') {
+    b.score_a += myRound
+    b.score_b += oppRound
+  } else {
+    b.score_b += myRound
+    b.score_a += oppRound
+  }
+  b.last_reveal = { idx: b.current_q, correct: q.correct }
+}
+
+/**
+ * Aduce battle-ul la zi față de ceasul curent. Echivalentul lui battle-next: dacă au trecut mai
+ * multe runde (aplicația a stat închisă), le punctează pe toate, în ordine.
+ */
+function advance(b: StoredBattle, now = Date.now()): boolean {
+  let changed = false
+  if (b.status === 'pending' && now >= b.accept_at) {
+    b.status = 'active'
+    b.current_q = 0
+    b.q_ends_at = iso(b.accept_at + (INTRO_SECONDS + QUESTION_SECONDS) * 1000)
+    changed = true
+  }
+  while (b.status === 'active' && b.q_ends_at && now >= ms(b.q_ends_at)) {
+    const end = ms(b.q_ends_at)
+    scoreRound(b, end)
+    if (b.current_q + 1 >= b.total_q) {
+      b.status = 'finished'
+      b.q_ends_at = null
+      b.winner = b.score_a === b.score_b ? null : b.score_a > b.score_b ? b.team_a : b.team_b
+      addTeamScore(b.my_side === 'a' ? b.score_a : b.score_b)
+    } else {
+      b.current_q += 1
+      b.q_ends_at = iso(end + (REVEAL_SECONDS + QUESTION_SECONDS) * 1000)
+    }
+    changed = true
+  }
+  if (changed) store(b)
+  return changed
+}
+
+function pickQuestions(): number[] {
+  const all = QUESTIONS.map((_, i) => i)
+  const out: number[] = []
+  while (out.length < TOTAL_QUESTIONS && all.length) out.push(all.splice(Math.floor(Math.random() * all.length), 1)[0])
+  return out
+}
+
+// ── implementarea contractului ───────────────────────────────────────────
+
 export const battleMock: BattleApi = {
-  challenge: notImplemented('challenge'),
-  respond: notImplemented('respond'),
-  getQuestion: notImplemented('getQuestion'),
-  submitAnswer: notImplemented('submitAnswer'),
-  nextQuestion: notImplemented('nextQuestion'),
+  async challenge(teamId: string) {
+    await delay(300)
+    const team = myTeam()
+    if (!team) throw new ApiError('FORBIDDEN', 'Ai nevoie de o echipă ca să provoci pe cineva.')
+    if (teamId === team.id) throw new ApiError('BAD_INPUT', 'Nu-ți poți provoca propria echipă.')
+
+    // getTeamMarkers e deja filtrat pe festivalul și grupa ta (RLS), deci o echipă care nu e în
+    // listă e din altă grupă sau alt festival.
+    const opponent = (await mapMock.getTeamMarkers()).find((m) => m.team_id === teamId)
+    if (!opponent) throw new ApiError('FORBIDDEN', 'Poți provoca doar echipe din festivalul și grupa ta de vârstă.')
+
+    const all = Object.values(loadBattles())
+    all.forEach((b) => advance(b))
+    if (all.some((b) => (b.team_a === team.id || b.team_b === team.id) && (b.status === 'pending' || b.status === 'active'))) {
+      throw new ApiError('BAD_INPUT', 'Echipa ta are deja un battle în desfășurare.')
+    }
+
+    const battle: StoredBattle = {
+      id: crypto.randomUUID(),
+      team_a: team.id,
+      team_b: opponent.team_id,
+      status: 'pending',
+      current_q: 0,
+      total_q: TOTAL_QUESTIONS,
+      q_ends_at: null,
+      score_a: 0,
+      score_b: 0,
+      winner: null,
+      last_reveal: null,
+      questions: pickQuestions(),
+      accept_at: Date.now() + ACCEPT_AFTER_MS,
+      my_side: 'a',
+      my_members: Math.max(1, team.members.length),
+      opp_members: Math.max(1, opponent.size),
+      answers: {},
+    }
+    store(battle)
+    return toPublic(battle)
+  },
+
+  async respond(battleId: string, accept: boolean) {
+    await delay(200)
+    const b = getBattle(battleId)
+    if (b.status !== 'pending') throw new ApiError('BAD_INPUT', 'Provocarea nu mai așteaptă un răspuns.')
+    if (accept) {
+      b.accept_at = Date.now()
+      advance(b)
+    } else {
+      b.status = 'declined'
+      store(b)
+    }
+    return toPublic(b)
+  },
+
+  async getQuestion(battleId: string) {
+    await delay(100)
+    const b = getBattle(battleId)
+    advance(b)
+    if (b.status !== 'active' || !b.q_ends_at) throw new ApiError('BAD_INPUT', 'Battle-ul nu e în desfășurare.')
+    const q = QUESTIONS[b.questions[b.current_q]]
+    // fără câmpul `correct`
+    return { idx: b.current_q, text: q.text, options: [...q.options], ends_at: b.q_ends_at }
+  },
+
+  async submitAnswer(battleId: string, idx: number, choice: number) {
+    await delay(80)
+    const now = Date.now()
+    const b = getBattle(battleId)
+    advance(b, now)
+    if (b.status !== 'active' || !b.q_ends_at || idx !== b.current_q) {
+      throw new ApiError('BAD_INPUT', 'Runda s-a încheiat.')
+    }
+    const end = ms(b.q_ends_at)
+    if (now < end - QUESTION_SECONDS * 1000) throw new ApiError('BAD_INPUT', 'Runda n-a început încă.')
+    if (now > end + ANSWER_GRACE_MS) throw new ApiError('BAD_INPUT', 'Timpul a expirat.')
+    if (!Number.isInteger(choice) || choice < 0 || choice > 3) throw new ApiError('BAD_INPUT', 'Variantă invalidă.')
+    // contează doar primul răspuns
+    if (!b.answers[idx]) {
+      b.answers[idx] = { choice, at: Math.min(now, end) }
+      store(b)
+    }
+    return { ok: true as const }
+  },
+
+  async nextQuestion(battleId: string) {
+    await delay(80)
+    const b = getBattle(battleId)
+    advance(b)
+    return toPublic(b)
+  },
 }
