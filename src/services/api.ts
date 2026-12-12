@@ -20,6 +20,7 @@ import type {
   Team,
   TeamInvite,
   TeamMatchProposal,
+  NearbyTeam,
   TeamMarker,
   PlayerMarker,
 } from '../types'
@@ -51,8 +52,12 @@ export interface Api {
   getTeammatePositions(): Promise<MemberPosition[]>
 
   // ── echipă (FE-07, BE-06) ───────────────────────────────────────────
-  /** Creează o propunere; niciun candidat nu intră până când toți cei în așteptare acceptă. */
+  /** Echipă nouă cu oameni din coada ta: o propunere pe care toți trebuie s-o accepte; null dacă nu e nimeni liber. */
   findTeam(name: string): Promise<TeamMatchProposal | null>
+  /** Echipele din jur în care poți cere să intri: întâi cele de la coada ta, apoi cele mai apropiate. */
+  nearbyTeams(): Promise<NearbyTeam[]>
+  /** Cererea de a intra într-o echipă aleasă din nearbyTeams; intri după ce accepți propunerea. */
+  requestJoinTeam(teamId: string): Promise<TeamMatchProposal>
   /** Propunerile active ale utilizatorului, inclusiv răspunsurile celorlalți candidați. */
   getMatchProposals(): Promise<TeamMatchProposal[]>
   /** Acceptarea întoarce Team doar când grupul este complet; null înseamnă încă în așteptare/refuzat. */

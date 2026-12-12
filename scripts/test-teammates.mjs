@@ -34,6 +34,8 @@ async function person(tid, name, artists, queue = QUEUE, bd) {
 }
 const positions = async (sb) => { const { data, error } = await sb.rpc('teammate_positions'); if (error) throw error; return data }
 const match = async (sb, name = 'Echipa Test') => { const { data, error } = await sb.rpc('match_queue', { p_name: name }); if (error) throw error; return data }
+const nearby = async (sb) => { const { data, error } = await sb.rpc('nearby_teams'); if (error) throw error; return data }
+const askToJoin = async (sb, team) => { const { data, error } = await sb.rpc('request_join_team', { p_team: team }); if (error) throw error; return data }
 const respond = async (sb, proposal, accept = true) => {
   const { data, error } = await sb.rpc('respond_match_proposal', { p_proposal: proposal.id, p_accept: accept }); if (error) throw error; return data
 }
@@ -47,16 +49,18 @@ check((await respond(bia, p2)) === null, 'cât n-a acceptat și Ana, echipa nu s
 const t2 = await respond(ana, p2)
 check(t2?.name === 'Backstage Crew' && t2.members.length === 2, 'Ana acceptă: echipa se formează cu numele ales', t2)
 const vis = await person('ECH3', 'Vis', ['Ian', 'Oscar', 'Azteca'])
-const p3 = await match(vis)
-check(p3?.team_name === 'Backstage Crew', 'a treia primește propunerea să intre în echipa existentă', p3)
+check((await match(vis)) === null, 'echipă nouă: nu e nimeni liber în coadă (echipele existente nu mai sunt alese automat)')
+const n3 = await nearby(vis)
+check(n3[0]?.team_id === t2.id && n3[0].same_queue && n3[0].size === 2, 'a treia vede Backstage Crew în lista echipelor din jur', n3)
+const p3 = await askToJoin(vis, t2.id)
+check(p3?.team_name === 'Backstage Crew', 'a treia cere să intre în echipa aleasă', p3)
 const t3 = await respond(vis, p3)
 check(t3?.id === t2?.id && t3.members.length === 3, 'a treia acceptă și intră în aceeași echipă', t3)
 
 const dan = await person('ECH5', 'Dan', ['Ian', 'Nane', 'Oscar'])
-const p5 = await match(dan)
-check(p5?.team_name === 'Backstage Crew', 'Dan primește propunerea pentru Backstage Crew', p5)
-check((await respond(dan, p5, false)) === null, 'Dan refuză')
-check((await match(dan)) === null, 'după refuz, Dan nu mai primește aceeași echipă (și nu e nimeni altcineva liber)')
+const p5 = await askToJoin(dan, t2.id)
+check(p5?.team_name === 'Backstage Crew', 'Dan cere să intre în Backstage Crew', p5)
+check((await respond(dan, p5, false)) === null, 'Dan se răzgândește și refuză')
 check((await positions(ana)).length === 3, 'Dan n-a intrat în echipă')
 
 const eva = await person('ECH6', 'Eva', ['Delia', 'Inna', 'Smiley'], 'lidl')
@@ -65,6 +69,21 @@ const p7 = await match(fay, 'Lidl Squad')
 check(p7?.team_name === 'Lidl Squad' && p7.members.length === 2, 'Fay: propunere de echipă nouă cu Eva', p7)
 check((await respond(eva, p7, false)) === null, 'Eva refuză propunerea')
 check((await match(fay, 'Lidl Squad')) === null, 'după refuzul Evei, Fay nu mai e pusă cu ea')
+
+// echipa unei prietene, făcută „cu prietenii” la altă coadă: înainte nu apărea niciodată
+const gia = await person('ECH8', 'Gia', ['Delia', 'Ian', 'Nane'], 'lidl')
+const { data: giaTeam, error: eGia } = await gia.rpc('create_team', { p_name: 'Prietenele' }); if (eGia) throw eGia
+const n5 = await nearby(dan)
+check(n5[0]?.team_id === t2.id && n5.some((t) => t.name === 'Prietenele' && !t.same_queue && typeof t.distance === 'number'),
+  'Dan vede întâi echipa din coada lui, apoi echipa prietenei de la altă coadă, cu distanța', n5)
+check(n5.find((t) => t.name === 'Prietenele')?.common_artists.join() === 'Ian,Nane', 'lista arată artiștii comuni', n5)
+const p8 = await askToJoin(dan, giaTeam.id)
+const t8 = await respond(dan, p8)
+check(t8?.id === giaTeam.id && t8.members.length === 2, 'Dan intră în echipa prietenei', t8)
+check((await nearby(vis)).every((t) => t.team_id !== t2.id), 'cine e deja în echipă nu-și vede echipa în listă')
+check((await nearby(eva)).find((t) => t.team_id === giaTeam.id)?.size === 2, 'Eva vede Prietenele cu 2 membri')
+await gia.from('profiles').update({ is_ghost: true }).eq('id', (await gia.auth.getUser()).data.user.id)
+check((await nearby(eva)).every((t) => t.team_id !== giaTeam.id), 'o echipă cu cineva în ghost mode nu apare în listă')
 
 const pa = await positions(ana)
 check(pa.length === 3 && pa.filter((p) => p.is_me).length === 1, 'Ana se vede pe ea și pe cele 2 colege', pa)

@@ -14,11 +14,14 @@ import {
   type Team,
   type TeamInvite,
   type TeamMatchProposal,
+  type NearbyTeam,
 } from '../../types'
 
 export type TeamSupabaseApi = Pick<
   Api,
   | 'findTeam'
+  | 'nearbyTeams'
+  | 'requestJoinTeam'
   | 'getMatchProposals'
   | 'respondMatchProposal'
   | 'getMyTeam'
@@ -124,6 +127,14 @@ export const teamSupabase: TeamSupabaseApi = {
     const { data, error } = await supabase().rpc('match_queue', { p_name: name })
     if (error) throw toApiError(error)
     return toMatchProposal(data)
+  },
+
+  async nearbyTeams() {
+    return (await rpc<NearbyTeam[] | null>('nearby_teams')) ?? []
+  },
+
+  async requestJoinTeam(teamId) {
+    return toMatchProposal(await rpc('request_join_team', { p_team: teamId }))!
   },
 
   async getMatchProposals() {

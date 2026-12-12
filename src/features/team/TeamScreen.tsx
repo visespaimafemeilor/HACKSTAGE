@@ -14,6 +14,7 @@ import {
   type Profile,
   type Team,
   type TeamInvite,
+  type NearbyTeam,
   type TeamMatchProposal,
   type TeamMember,
 } from '../../types'
@@ -64,6 +65,9 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
   const [matchTeamName, setMatchTeamName] = useState('')
   const [saving, setSaving] = useState(false)
   const [needsQueue, setNeedsQueue] = useState(false)
+  const [nearby, setNearby] = useState<NearbyTeam[] | null>(null)
+  const [loadingNearby, setLoadingNearby] = useState(false)
+  const [joining, setJoining] = useState<string | null>(null)
   const proposalIdRef = useRef<string | null>(null)
 
   const proposal = proposals[0] ?? null
@@ -96,6 +100,43 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
     }
   }, [])
 
+  function failed(e: unknown) {
+    // propunerile pornesc de la coada ta, deci întâi alegi o coadă pe hartă
+    if (e instanceof ApiError && e.code === 'NOT_IN_QUEUE') setNeedsQueue(true)
+    else setError(errorMessage(e))
+  }
+
+  /** „Găsește echipă”: echipele din jur, ca să alegi tu în care ceri să intri. */
+  async function loadNearby() {
+    setLoadingNearby(true)
+    setMessage(null)
+    setError(null)
+    setNeedsQueue(false)
+    try {
+      setNearby(await api.nearbyTeams())
+    } catch (e) {
+      failed(e)
+    } finally {
+      setLoadingNearby(false)
+    }
+  }
+
+  async function askToJoin(team: NearbyTeam) {
+    setJoining(team.team_id)
+    setMessage(null)
+    setError(null)
+    setNeedsQueue(false)
+    try {
+      setProposals([await api.requestJoinTeam(team.team_id)])
+    } catch (e) {
+      failed(e)
+      if (e instanceof ApiError && (e.code === 'TEAM_FULL' || e.code === 'FORBIDDEN')) loadNearby()
+    } finally {
+      setJoining(null)
+    }
+  }
+
+  /** Echipă nouă, cu numele ales de tine, cu oameni liberi din coada ta. */
   async function find() {
     setSearching(true)
     setMessage(null)
@@ -104,11 +145,9 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
     try {
       const match = await api.findTeam(matchTeamName)
       if (match) setProposals([match])
-      else setMessage('Nu e nimeni compatibil în coadă acum. Încearcă din nou peste un minut.')
+      else setMessage('Nu e nimeni liber în coada ta acum. Alege o echipă din jur sau încearcă din nou peste un minut.')
     } catch (e) {
-      // matching-ul caută oameni din coada ta, deci întâi alegi o coadă pe hartă
-      if (e instanceof ApiError && e.code === 'NOT_IN_QUEUE') setNeedsQueue(true)
-      else setError(errorMessage(e))
+      failed(e)
     } finally {
       setSearching(false)
     }
@@ -201,8 +240,8 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
       <ErrorText>{error}</ErrorText>
 
       <Section
-        title="Cu oameni din coadă"
-        description="Propunem o echipă cu oameni de vârsta ta, din aceeași coadă. Nimeni nu intră până când toți acceptă."
+        title="Cu oameni din jur"
+        description="Alegi o echipă din jur în care să intri sau propui una nouă cu oameni din coada ta. Nimeni nu intră fără să accepte."
       >
         <div className="flex flex-col gap-3">
           {me.is_ghost && (
@@ -263,19 +302,64 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
             </div>
           ) : (
             <>
-              <label htmlFor="match-team-name" className="text-sm font-medium">Alege un nume pentru echipă nouă</label>
-              <input
-                id="match-team-name"
-                value={matchTeamName}
-                maxLength={TEAM_NAME_MAX}
-                onChange={(e) => setMatchTeamName(e.target.value)}
-                placeholder={`${TEAM_NAME_MIN}–${TEAM_NAME_MAX} caractere`}
-                className={inputClass}
-              />
-              <p className="text-xs text-muted">Dacă te alături unei echipe existente, îi poți schimba numele după ce intri.</p>
-              <Button onClick={find} loading={searching} disabled={me.is_ghost || matchTeamName.trim().length < TEAM_NAME_MIN}>
-                {searching ? 'Caut în coada ta…' : 'Găsește echipă'}
+              <Button onClick={loadNearby} loading={loadingNearby} disabled={me.is_ghost}>
+                {nearby ? 'Reîncarcă echipele din jur' : 'Găsește echipă'}
               </Button>
+              {nearby && (
+                nearby.length === 0 ? (
+                  <p role="status" className="text-sm text-muted">
+                    Nu e nicio echipă cu loc liber în jur. Fă una nouă mai jos.
+                  </p>
+                ) : (
+                  <ul className="flex flex-col gap-2" aria-label="Echipele din jur">
+                    {nearby.map((t) => (
+                      <li key={t.team_id} className="flex items-center gap-3 rounded-2xl bg-surface-2 p-4">
+                        <span className="h-9 w-9 shrink-0 rounded-full" style={{ background: t.color }} aria-hidden />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-semibold">{t.name}</div>
+                          <div className="text-sm text-muted">
+                            {t.size} din {TEAM_MAX} ·{' '}
+                            {t.same_queue ? 'la coada ta' : t.queue_name ?? (t.queue_id ? queueLabel(t.queue_id) : 'în festival')}
+                          </div>
+                          {t.common_artists.length > 0 && (
+                            <div className="truncate text-xs text-muted">Ascultați: {t.common_artists.slice(0, 3).join(', ')}</div>
+                          )}
+                        </div>
+                        <Button
+                          variant="secondary"
+                          className="shrink-0"
+                          loading={joining === t.team_id}
+                          disabled={!!joining}
+                          onClick={() => askToJoin(t)}
+                        >
+                          Cer să intru
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              )}
+
+              <form
+                className="mt-2 flex flex-col gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  find()
+                }}
+              >
+                <label htmlFor="match-team-name" className="text-sm font-medium">Sau fă o echipă nouă cu oameni din coada ta</label>
+                <input
+                  id="match-team-name"
+                  value={matchTeamName}
+                  maxLength={TEAM_NAME_MAX}
+                  onChange={(e) => setMatchTeamName(e.target.value)}
+                  placeholder={`Numele echipei (${TEAM_NAME_MIN}–${TEAM_NAME_MAX} caractere)`}
+                  className={inputClass}
+                />
+                <Button type="submit" variant="secondary" loading={searching} disabled={me.is_ghost || matchTeamName.trim().length < TEAM_NAME_MIN}>
+                  {searching ? 'Caut în coada ta…' : 'Propune echipă nouă'}
+                </Button>
+              </form>
             </>
           )}
         </div>

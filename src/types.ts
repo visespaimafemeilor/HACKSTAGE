@@ -103,6 +103,22 @@ export interface TeamMatchProposal {
   members: TeamMatchProposalMember[]
 }
 
+/** O echipă din jur în care poți cere să intri (din festivalul și grupa ta, cu loc liber, fără ghost). */
+export interface NearbyTeam {
+  team_id: string
+  name: string
+  color: string
+  size: number
+  queue_id: string | null
+  queue_name: string | null
+  /** e la aceeași coadă cu tine */
+  same_queue: boolean
+  /** distanța pe hartă, în pixeli; null la 14–15 sau când nu se știe */
+  distance: number | null
+  /** artiștii tăi pe care îi ascultă și cineva din echipă */
+  common_artists: string[]
+}
+
 export interface QueueDensity {
   queue_id: string
   count: number

@@ -34,6 +34,8 @@ import { currentProfile } from '../user/api.mock.user'
 import {
   acceptMockMatchBots,
   findTeamInMapWorld,
+  nearbyTeamsInMapWorld,
+  requestJoinTeamInMapWorld,
   getMatchReservationCount,
   getMatchProposalsInMapWorld,
   leaveTeamInMapWorld,
@@ -46,6 +48,8 @@ import { BOT_WITH_TEAM_INDEX, BOTS, botIndex, friendCode } from './data/bots'
 export type TeamApi = Pick<
   Api,
   | 'findTeam'
+  | 'nearbyTeams'
+  | 'requestJoinTeam'
   | 'getMatchProposals'
   | 'respondMatchProposal'
   | 'getMyTeam'
@@ -321,6 +325,17 @@ export const teamMock: TeamApi = {
     const proposal = await findTeamInMapWorld(cleanTeamName(name))
     if (proposal) scheduleMatchBotAccept(proposal.id, me)
     return proposal
+  },
+
+  async nearbyTeams() {
+    requireMe()
+    return nearbyTeamsInMapWorld()
+  },
+
+  async requestJoinTeam(teamId: string) {
+    const me = requireMe()
+    if (loadTeams()[me.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ești deja într-o echipă.')
+    return requestJoinTeamInMapWorld(teamId)
   },
 
   async getMatchProposals() {

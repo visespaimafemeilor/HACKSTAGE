@@ -16,6 +16,7 @@ import {
   type Profile,
   type Team,
   type TeamMatchProposal,
+  type NearbyTeam,
   type TeamMarker,
 } from '../../types'
 import userArtists from '../user/data/artists.json'
@@ -298,43 +299,40 @@ function finishProposal(proposal: StoredMatchProposal, self: Profile): Team | nu
   return toTeam(team, self)
 }
 
-/** Creates a proposal without assigning any member; everyone listed must accept before membership changes. */
+/** Scorul de potrivire ca match_score() de pe server: artiști + răspunsurile „despre tine”. */
+function scoreOf(id: string, p: Profile) {
+  const b = botById.get(id)
+  if (b) return matchScore(b, p)
+  return matchScore({ artists: memberInfo(id, p)?.artists ?? [] }, p)
+}
+
+/** Locurile ocupate într-o echipă: membri + cereri de intrare încă active. */
+function takenSeats(t: MockTeam): number {
+  return t.member_ids.length + Object.values(stored.proposals).filter(
+    (proposal) => proposal.active && proposal.target_team_id === t.id,
+  ).length
+}
+
+/** Verificările comune înainte de o propunere nouă; întoarce poziția ta în coadă. */
+function checkCanPropose(p: Profile) {
+  const pos = stored.positions[p.id]
+  if (!pos) throw new ApiError('NOT_IN_QUEUE', 'Intră întâi într-o coadă.')
+  if (stored.teamOf[p.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ești deja într-o echipă.')
+  if (p.is_ghost) throw new ApiError('FORBIDDEN', 'Ești în ghost mode. Dezactivează-l din „Eu” ca să intri într-o echipă.')
+  return pos
+}
+
+/** Echipă nouă cu oameni liberi din coada ta. Nimeni nu intră până nu acceptă toți. */
 export async function findTeamInMapWorld(name: string): Promise<TeamMatchProposal | null> {
   await latency()
   const p = me()
   expireProposals()
   const pending = activeProposalFor(p.id)
   if (pending) return proposalForUser(pending, p)
-  const pos = stored.positions[p.id]
-  if (!pos) throw new ApiError('NOT_IN_QUEUE', 'Intră întâi într-o coadă.')
-  if (stored.teamOf[p.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ești deja într-o echipă.')
-  if (p.is_ghost) throw new ApiError('FORBIDDEN', 'Ești în ghost mode. Dezactivează-l din „Eu” ca să intri într-o echipă.')
-  // scorul de potrivire ca match_score() de pe server: artiști + răspunsurile „despre tine”
-  const scoreOf = (id: string) => {
-    const b = botById.get(id)
-    if (b) return matchScore(b, p)
-    return matchScore({ artists: memberInfo(id, p)?.artists ?? [] }, p)
-  }
-  // ce ai refuzat (sau cine te-a refuzat) în ultimele 30 de minute nu ți se mai propune
-  const declines = recentDeclines(p.id)
-  const declinedTeams = new Set(
-    declines.filter((d) => d.target_team_id && d.declined_by === p.id).map((d) => d.target_team_id),
-  )
-  const declinedPeople = new Set(declines.filter((d) => !d.target_team_id).flatMap((d) => d.member_ids))
-
-  const existing = world.teams
-    .filter((t) =>
-      !declinedTeams.has(t.id) &&
-      t.queue_id === pos.queue_id &&
-      t.age_group === p.age_group &&
-      t.member_ids.length + Object.values(stored.proposals).filter(
-        (proposal) => proposal.active && proposal.target_team_id === t.id,
-      ).length < MAX_TEAM,
-    )
-    .map((t) => ({ t, score: t.member_ids.reduce((s, id) => s + scoreOf(id), 0) / t.member_ids.length }))
-    .sort((a, b) => b.score - a.score || b.t.member_ids.length - a.t.member_ids.length)[0]?.t
-  const existingMembers = existing?.member_ids ?? []
-  const partners = existing ? [] : world.bots
+  const pos = checkCanPropose(p)
+  // cine te-a refuzat (sau pe cine ai refuzat) în ultimele 30 de minute nu ți se mai propune
+  const declinedPeople = new Set(recentDeclines(p.id).filter((d) => !d.target_team_id).flatMap((d) => d.member_ids))
+  const partners = world.bots
     .filter((b) =>
       b.queue_id === pos.queue_id &&
       b.age_group === p.age_group &&
@@ -345,22 +343,94 @@ export async function findTeamInMapWorld(name: string): Promise<TeamMatchProposa
     )
     .sort((a, b) => matchScore(b, p) - matchScore(a, p))
     .slice(0, 4)
-  if (!existing && !partners.length) return null
-  const memberIds = existing
-    ? [...existingMembers, p.id]
-    : [p.id, ...partners.map((b) => b.id)]
+  if (!partners.length) return null
+  const memberIds = [p.id, ...partners.map((b) => b.id)]
   const proposal: StoredMatchProposal = {
     id: `match-${uuid()}`,
-    team_name: existing?.name ?? name,
-    color: existing?.color ?? TEAM_COLORS[hashString(memberIds.join(',')) % TEAM_COLORS.length],
+    team_name: name,
+    color: TEAM_COLORS[hashString(memberIds.join(',')) % TEAM_COLORS.length],
     queue_id: pos.queue_id,
     age_group: p.age_group,
     created_by: p.id,
     created_by_name: p.display_name,
     member_ids: memberIds,
-    participant_ids: existing ? [p.id] : memberIds,
-    accepted_ids: existing ? [...existingMembers] : [],
-    target_team_id: existing?.id ?? null,
+    participant_ids: memberIds,
+    accepted_ids: [],
+    target_team_id: null,
+    expires_at: Date.now() + 10 * 60 * 1000,
+    active: true,
+  }
+  stored.proposals[proposal.id] = proposal
+  persist()
+  return proposalForUser(proposal, p)
+}
+
+/** Echipele din jur (grupa ta, cu loc, fără ghost): întâi cele de la coada ta, apoi cele mai apropiate. */
+export async function nearbyTeamsInMapWorld(): Promise<NearbyTeam[]> {
+  await latency()
+  const p = me()
+  expireProposals()
+  const pos = stored.positions[p.id]
+  const out: (NearbyTeam & { score: number })[] = []
+  for (const t of world.teams) {
+    if (t.age_group !== p.age_group || t.member_ids.includes(p.id) || !t.member_ids.length) continue
+    if (takenSeats(t) >= MAX_TEAM) continue
+    const members = t.member_ids.map((id) => memberInfo(id, p)).filter((m): m is NonNullable<typeof m> => !!m)
+    if (members.some((m) => m.is_ghost)) continue
+    const theirs = new Set(members.flatMap((m) => m.artists))
+    const [x, y] = members.length ? centerOf(members.map((m) => [m.x, m.y] as PixelTuple)) : [NaN, NaN]
+    const distance = p.age_group === '14_15' || !pos || !Number.isFinite(x) ? null : Math.round(Math.hypot(x - pos.x, y - pos.y))
+    out.push({
+      team_id: t.id,
+      name: t.name,
+      color: t.color,
+      size: t.member_ids.length,
+      queue_id: t.queue_id,
+      queue_name: queues.find((q) => q.id === t.queue_id)?.name ?? null,
+      same_queue: !!pos && t.queue_id === pos.queue_id,
+      distance,
+      common_artists: p.artists.filter((a) => theirs.has(a)).sort(),
+      score: members.reduce((sum, m) => sum + scoreOf(m.id, p), 0) / Math.max(members.length, 1),
+    })
+  }
+  return out
+    .sort((a, b) =>
+      Number(b.same_queue) - Number(a.same_queue) ||
+      (a.distance ?? Infinity) - (b.distance ?? Infinity) ||
+      b.score - a.score,
+    )
+    .slice(0, 12)
+    .map(({ score: _score, ...team }) => team)
+}
+
+/** Cererea de a intra într-o echipă aleasă din listă: intri după ce accepți. */
+export async function requestJoinTeamInMapWorld(teamId: string): Promise<TeamMatchProposal> {
+  await latency()
+  const p = me()
+  expireProposals()
+  const pending = activeProposalFor(p.id)
+  if (pending) {
+    if (pending.target_team_id !== teamId) throw new ApiError('BAD_INPUT', 'Ai deja o propunere în așteptare. Răspunde-i întâi.')
+    return proposalForUser(pending, p)
+  }
+  const pos = checkCanPropose(p)
+  const team = world.teams.find((t) => t.id === teamId)
+  if (!team || team.age_group !== p.age_group || team.member_ids.some((id) => memberInfo(id, p)?.is_ghost)) {
+    throw new ApiError('FORBIDDEN', 'Echipa nu mai e disponibilă.')
+  }
+  if (takenSeats(team) >= MAX_TEAM) throw new ApiError('TEAM_FULL', 'Echipa e deja plină.')
+  const proposal: StoredMatchProposal = {
+    id: `match-${uuid()}`,
+    team_name: team.name,
+    color: team.color,
+    queue_id: pos.queue_id,
+    age_group: p.age_group,
+    created_by: p.id,
+    created_by_name: p.display_name,
+    member_ids: [...team.member_ids, p.id],
+    participant_ids: [p.id],
+    accepted_ids: [...team.member_ids],
+    target_team_id: team.id,
     expires_at: Date.now() + 10 * 60 * 1000,
     active: true,
   }

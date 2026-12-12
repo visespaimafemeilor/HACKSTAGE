@@ -151,11 +151,12 @@ select pg_temp.assert(
   'Ana: un membru poate redenumi echipa');
 
 select pg_temp.person('a0000000-0000-4000-8000-000000000009', 'Decliner', '16_17', '{Ian,Nane,Azteca}', 'test-poarta-2');
+grant select on ana_team to authenticated;
 create temp table declined_proposal (t jsonb);
 grant insert, select on declined_proposal to authenticated;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000009","role":"authenticated"}';
-insert into declined_proposal select public.match_queue('Ignored Name');
+insert into declined_proposal select public.request_join_team((select (t->>'id')::uuid from ana_team));
 select public.respond_match_proposal((select (t->>'id')::uuid from declined_proposal), false);
 reset role;
 select pg_temp.assert(
