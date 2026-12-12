@@ -16,11 +16,23 @@ import { mapMock } from '../map/api.mock.map'
 import { addTeamScore } from '../team/api.mock.team'
 import { currentProfile } from '../user/api.mock.user'
 import { QUESTION_SECONDS, REVEAL_SECONDS, TOTAL_QUESTIONS } from './constants'
-import { QUESTIONS } from './data/questions'
+import { z } from 'zod'
+import nibiruQuestions from '../../data/festivals/nibiru/questions.json'
+import { QuestionSchema } from '../../data/schemas'
+import { QUESTIONS, type MockQuestion } from './data/questions'
 
 export type BattleApi = Pick<Api, 'challenge' | 'respond' | 'getQuestion' | 'submitAnswer' | 'nextQuestion'>
 
 const BATTLES_KEY = 'qu.battles'
+
+/**
+ * Întrebările pe festival (PA-01). Nibiru are setul real (68, fără versuri); pentru festivalurile
+ * fără set încă rămân cele provizorii din data/questions.ts.
+ */
+const QUESTION_BANKS: Record<string, MockQuestion[]> = { nibiru: z.array(QuestionSchema).parse(nibiruQuestions) }
+function questionBank(festivalId: string | undefined): MockQuestion[] {
+  return (festivalId && QUESTION_BANKS[festivalId]) || QUESTIONS
+}
 
 const INTRO_SECONDS = 3 // între „acceptat” și prima întrebare
 const ACCEPT_AFTER_MS = 2500 // echipa de boți acceptă singură (RT-08)
@@ -29,7 +41,8 @@ const BOT_ACCURACY_MINE = 0.6
 const BOT_ACCURACY_OPPONENT = 0.55
 
 interface StoredBattle extends Battle {
-  questions: number[] // indici în QUESTIONS
+  festival_id?: string // ce set de întrebări folosește
+  questions: number[] // indici în setul festivalului
   accept_at: number // ms
   my_side: 'a' | 'b'
   my_members: number
@@ -96,7 +109,7 @@ function getBattle(battleId: string): StoredBattle {
 
 /** Punctează runda curentă pentru ambele echipe. */
 function scoreRound(b: StoredBattle, roundEnd: number) {
-  const q = QUESTIONS[b.questions[b.current_q]]
+  const q = questionBank(b.festival_id)[b.questions[b.current_q]]
   const mine = b.answers[b.current_q]
   let myTotal = mine ? pointsFor(mine.choice === q.correct, mine.at, roundEnd) : 0
   for (let i = 1; i < b.my_members; i++) myTotal += botPoints(`${b.id}:${b.current_q}:mine:${i}`, BOT_ACCURACY_MINE, roundEnd)
@@ -145,8 +158,8 @@ function advance(b: StoredBattle, now = Date.now()): boolean {
   return changed
 }
 
-function pickQuestions(): number[] {
-  const all = QUESTIONS.map((_, i) => i)
+function pickQuestions(bank: MockQuestion[]): number[] {
+  const all = bank.map((_, i) => i)
   const out: number[] = []
   while (out.length < TOTAL_QUESTIONS && all.length) out.push(all.splice(Math.floor(Math.random() * all.length), 1)[0])
   return out
@@ -184,7 +197,8 @@ export const battleMock: BattleApi = {
       score_b: 0,
       winner: null,
       last_reveal: null,
-      questions: pickQuestions(),
+      festival_id: currentProfile()?.festival_id,
+      questions: pickQuestions(questionBank(currentProfile()?.festival_id)),
       accept_at: Date.now() + ACCEPT_AFTER_MS,
       my_side: 'a',
       my_members: Math.max(1, team.members.length),
@@ -214,7 +228,7 @@ export const battleMock: BattleApi = {
     const b = getBattle(battleId)
     advance(b)
     if (b.status !== 'active' || !b.q_ends_at) throw new ApiError('BAD_INPUT', 'Battle-ul nu e în desfășurare.')
-    const q = QUESTIONS[b.questions[b.current_q]]
+    const q = questionBank(b.festival_id)[b.questions[b.current_q]]
     // fără câmpul `correct`
     return { idx: b.current_q, text: q.text, options: [...q.options], ends_at: b.q_ends_at }
   },

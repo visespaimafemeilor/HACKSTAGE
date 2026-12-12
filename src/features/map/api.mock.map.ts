@@ -71,8 +71,7 @@ function toTeam(t: MockTeam, self: Profile): Team {
     id: t.id, name: t.name, color: t.color, queue_id: t.queue_id, age_group: t.age_group, score: 0, icebreaker: null,
     members: members.map((m) => ({ user_id: m.id, display_name: m.display_name })),
     common_artists: commonArtists(members.map((m) => m.artists)),
-    origin: 'matching',
-    pending_invites: [],
+    origin: 'matching', pending_invites: [],
   }
 }
 
@@ -86,8 +85,6 @@ export const mapMock: MapApi = {
     if (!pointInPolygon([x, y], q.polygon)) throw new ApiError('NOT_IN_POLYGON', 'Punctul nu e în zona cozii.')
     stored.positions[p.id] = { queue_id: q.id, x: Math.round(x), y: Math.round(y) }
     persist()
-    // mock-ul de echipe (features/team) citește coada de aici pentru matching
-    save('qu.position', stored.positions[p.id])
     return { ok: true as const }
   },
 
@@ -112,12 +109,6 @@ export const mapMock: MapApi = {
       if (!visible.length) continue
       const [x, y] = centerOf(visible.map((m) => [m.x, m.y] as PixelTuple))
       out.push({ team_id: t.id, name: t.name, color: t.color, x, y, size: visible.length })
-    }
-    // echipa ta din mock-ul de echipe (features/team, cheia qu.teams), pe poziția ta din coadă
-    const mine = load<Record<string, Team>>('qu.teams', {})[p.id]
-    const pos = stored.positions[p.id]
-    if (mine && pos && !p.is_ghost && !out.some((m) => m.team_id === mine.id)) {
-      out.push({ team_id: mine.id, name: mine.name, color: mine.color, x: pos.x, y: pos.y, size: mine.members.length })
     }
     return out
   },
@@ -173,4 +164,21 @@ export async function getMyTeamInMapWorld(): Promise<Team | null> {
   const id = p && stored.teamOf[p.id]
   const t = id ? world.teams.find((w) => w.id === id) : undefined
   return p && t ? toTeam(t, p) : null
+}
+
+/** Coada în care stă utilizatorul curent (după joinQueue) sau null. Folosit de mock-ul de echipă. */
+export function myQueuePosition(): { queue_id: string; x: number; y: number } | null {
+  const p = currentProfile()
+  return (p && stored.positions[p.id]) || null
+}
+
+/** leaveTeam în lumea hărții: utilizatorul iese din echipă, ca markerul și matching-ul să rămână corecte. */
+export function leaveTeamInMapWorld() {
+  const p = currentProfile()
+  const teamId = p && stored.teamOf[p.id]
+  if (!p || !teamId) return
+  const t = world.teams.find((w) => w.id === teamId)
+  if (t) t.member_ids = t.member_ids.filter((id) => id !== p.id)
+  delete stored.teamOf[p.id]
+  persist()
 }
