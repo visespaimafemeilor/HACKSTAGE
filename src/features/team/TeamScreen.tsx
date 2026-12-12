@@ -1,8 +1,9 @@
 // Ecranul „Echipa mea” (FE-07): membri, artiști comuni, icebreaker, ghost mode, ieșire, raportare.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, ErrorText, Toggle } from '../../components/ui'
+import { Button, ErrorText, inputClass, LoadingBlock, Section, Toggle } from '../../components/ui'
+import { Icon } from '../../components/icons'
 import { api } from '../../services/api'
 import { load, save } from '../../services/mock-utils'
 import {
@@ -39,7 +40,7 @@ export function TeamScreen() {
   const { team, setTeam, loading } = useTeam()
 
   if (!profile) return null
-  if (loading) return <p className="pt-10 text-center text-muted">Se încarcă echipa…</p>
+  if (loading) return <LoadingBlock label="Se încarcă echipa" lines={4} />
 
   return team ? (
     <TeamView team={team} me={profile} onLeft={() => setTeam(null)} onProfile={setProfile} />
@@ -117,27 +118,28 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
   }
 
   return (
-    <div className="flex flex-col gap-6 pt-6">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <div className="grid h-20 w-20 place-items-center rounded-full bg-surface-2 text-4xl" aria-hidden>
-          👥
-        </div>
-        <h1 className="text-2xl font-bold">Nu ești încă într-o echipă</h1>
-        <p className="text-muted">Fă echipă cu prietenii tăi sau lasă-ne să te punem cu oameni din coadă.</p>
-      </div>
+    <div className="flex flex-col gap-8">
+      <header>
+        <h1 className="page-title">Nu ești în nicio echipă</h1>
+        <p className="mt-2 text-muted">
+          O echipă are între 2 și {TEAM_MAX} oameni. Poți s-o faci cu prietenii sau te punem noi cu oameni din coada ta.
+        </p>
+      </header>
 
       {invites.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="font-semibold">Invitații</h2>
+        <section aria-labelledby="invites-title" className="flex flex-col gap-3">
+          <h2 id="invites-title" className="eyebrow">
+            {invites.length === 1 ? 'O invitație' : `${invites.length} invitații`}
+          </h2>
           {invites.map((i) => (
-            <div key={i.team_id} className="flex flex-col gap-3 rounded-3xl border border-accent/40 bg-accent/10 p-4">
-              <div className="flex items-center gap-3">
-                <span className="h-10 w-10 shrink-0 rounded-2xl" style={{ background: i.color }} aria-hidden />
+            <div key={i.team_id} className="flex flex-col gap-4 rounded-[22px] bg-surface p-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="h-9 w-9 shrink-0 rounded-full" style={{ background: i.color }} aria-hidden />
                 <div className="min-w-0">
-                  <div className="truncate font-semibold">{i.team_name}</div>
-                  <div className="text-sm text-muted">
-                    {i.from_name} te invită · {i.members_count} {i.members_count === 1 ? 'membru' : 'membri'}
-                  </div>
+                <div className="display truncate text-lg font-semibold">{i.team_name}</div>
+                <div className="text-sm text-muted">
+                  De la {i.from_name} · {i.members_count} {i.members_count === 1 ? 'membru' : 'membri'} acum
+                </div>
                 </div>
               </div>
               <div className="flex gap-2">
@@ -145,7 +147,7 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
                   Refuz
                 </Button>
                 <Button className="flex-1" loading={answering === i.team_id} disabled={!!answering} onClick={() => respond(i, true)}>
-                  Intru
+                  Intru în echipă
                 </Button>
               </div>
             </div>
@@ -155,13 +157,45 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
 
       <ErrorText>{error}</ErrorText>
 
-      <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
-        <div>
-          <h2 className="font-semibold">Cu prietenii</h2>
-          <p className="text-sm text-muted">
-            Creezi echipa, apoi îți inviți prietenii din listă. Maximum {TEAM_MAX} oameni, ca battle-urile să fie echilibrate.
-          </p>
+      <Section
+        title="Cu oameni din coadă"
+        description="Te punem cu 2–5 oameni care stau la aceeași coadă, au vârsta ta și au ales măcar un artist la fel."
+      >
+        <div className="flex flex-col gap-3">
+          {me.is_ghost && (
+            <p className="flex gap-2 text-sm text-muted">
+              <Icon name="eye-off" className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Ai ghost mode pornit, așa că nu te putem pune cu necunoscuți.{' '}
+                <Link to="/me" className="font-medium text-accent-ink underline underline-offset-2 hover:underline">
+                  Oprește-l din Profil
+                </Link>
+              </span>
+            </p>
+          )}
+          {message && (
+            <p role="status" className="text-sm text-muted">
+              {message}
+            </p>
+          )}
+          {needsQueue && (
+            <p role="status" className="text-sm">
+              Întâi marchează pe hartă coada la care stai.{' '}
+              <Link to="/map" className="font-medium text-accent-ink underline underline-offset-2 hover:underline">
+                Deschide harta
+              </Link>
+            </p>
+          )}
+          <Button onClick={find} loading={searching} disabled={me.is_ghost}>
+            {searching ? 'Caut în coada ta…' : 'Găsește echipă'}
+          </Button>
         </div>
+      </Section>
+
+      <Section
+        title="Cu prietenii"
+        description="Creezi echipa, apoi îți inviți prietenii din lista de mai jos."
+      >
         {creating ? (
           <form
             className="flex flex-col gap-3"
@@ -170,13 +204,17 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
               create()
             }}
           >
+            <label htmlFor="team-name" className="text-sm font-medium">
+              Numele echipei
+            </label>
             <input
+              id="team-name"
               autoFocus
               value={teamName}
               maxLength={TEAM_NAME_MAX}
               onChange={(e) => setTeamName(e.target.value)}
-              placeholder="Numele echipei"
-              className="min-h-11 w-full rounded-2xl border border-line bg-bg px-4 py-3 text-fg focus:border-accent focus:outline-none"
+              placeholder={`${TEAM_NAME_MIN}–${TEAM_NAME_MAX} caractere`}
+              className={inputClass}
             />
             <div className="flex gap-2">
               <Button type="button" variant="secondary" className="flex-1" onClick={() => setCreating(false)}>
@@ -188,41 +226,11 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
             </div>
           </form>
         ) : (
-          <Button variant="secondary" onClick={() => setCreating(true)}>
-            Creează echipă cu prietenii
+          <Button variant="secondary" className="w-full" onClick={() => setCreating(true)}>
+            Creează o echipă
           </Button>
         )}
-      </section>
-
-      <section className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
-        <div>
-          <h2 className="font-semibold">Cu oameni din coadă</h2>
-          <p className="text-sm text-muted">
-            Te punem cu 2–5 oameni din aceeași coadă, din grupa ta de vârstă, care ascultă aceeași muzică ca tine.
-          </p>
-        </div>
-        {me.is_ghost && (
-          <p className="text-sm text-muted">
-            Ești în <b className="text-fg">ghost mode</b>, deci nu poți fi pus cu străini.{' '}
-            <Link to="/me" className="text-accent">
-              Dezactivează-l din „Eu”
-            </Link>
-            .
-          </p>
-        )}
-        {message && <p className="text-center text-sm text-muted">{message}</p>}
-        {needsQueue && (
-          <p className="rounded-2xl bg-bg p-3 text-center text-sm">
-            Întâi intră într-o coadă pe hartă, apoi te punem cu oamenii de acolo.{' '}
-            <Link to="/map" className="font-semibold text-accent">
-              Deschide harta
-            </Link>
-          </p>
-        )}
-        <Button onClick={find} loading={searching} disabled={me.is_ghost}>
-          {searching ? 'Caut oameni compatibili…' : 'Găsește echipă'}
-        </Button>
-      </section>
+      </Section>
 
       <FriendsPanel me={me} team={null} />
     </div>
@@ -283,92 +291,111 @@ function TeamView({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       {/* antet: numele și culoarea echipei (aceeași culoare ca markerul de pe hartă) */}
-      <section className="overflow-hidden rounded-3xl bg-surface">
-        <div className="h-2" style={{ background: team.color }} />
-        <div className="flex items-center gap-4 p-4">
-          <div
-            className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-2xl font-black text-white"
-            style={{ background: team.color }}
-            aria-hidden
-          >
-            {team.name.slice(0, 1)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-2xl font-bold">{team.name}</h1>
-            <p className="text-sm text-muted">
-              {team.origin === 'friends' ? 'Echipă de prieteni' : queueLabel(team.queue_id)} · {AGE_GROUP_LABEL[team.age_group]}
-            </p>
-          </div>
-          <div className="text-right">
-            <div className="text-2xl font-black">{team.score}</div>
-            <div className="text-xs text-muted">puncte</div>
-          </div>
+      <header className="rounded-[22px] bg-surface p-5">
+        <div className="flex items-center justify-between gap-3">
+          <p className="eyebrow truncate">
+            {team.origin === 'friends' ? 'Echipă de prieteni' : queueLabel(team.queue_id)} · {AGE_GROUP_LABEL[team.age_group]}
+          </p>
+          <p className="shrink-0 rounded-full bg-surface-2 px-3 py-1 text-sm">
+            <span className="font-semibold tabular-nums">{team.score}</span> <span className="text-muted">puncte</span>
+          </p>
         </div>
-      </section>
-
-      {/* icebreaker: vine de la server (LLM sau template), poate întârzia câteva secunde */}
-      <section className="rounded-3xl border border-accent/30 bg-accent/10 p-4">
-        <h2 className="text-sm font-semibold text-accent">Spargeți gheața</h2>
-        {team.icebreaker ? (
-          <p className="mt-1 text-lg leading-snug">{team.icebreaker}</p>
-        ) : (
-          <p className="mt-1 animate-pulse text-muted">Pregătim o întrebare pentru echipa voastră…</p>
-        )}
-      </section>
-
-      <section className="rounded-3xl bg-surface p-4">
-        <h2 className="font-semibold">Artiști comuni</h2>
-        <p className="text-xs text-muted">Pe care îi ascultă cel puțin doi membri.</p>
-        {team.common_artists.length ? (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {team.common_artists.map((a) => (
+        <h1 className="page-title mt-5 break-words">{team.name}</h1>
+        <div className="mt-5 flex items-center gap-3">
+          <div className="flex -space-x-2" aria-hidden>
+            {team.members.slice(0, 6).map((m) => (
               <span
-                key={a}
-                className={`rounded-full px-3 py-1.5 text-sm ${mine.has(a) ? 'bg-accent/20 text-fg' : 'bg-surface-2 text-muted'}`}
+                key={m.user_id}
+                className="grid h-9 w-9 place-items-center rounded-full border-2 border-surface text-sm font-semibold text-white"
+                style={{ background: m.user_id === me.id ? team.color : '#5a554d' }}
               >
-                {a}
+                {m.display_name.slice(0, 1).toUpperCase()}
               </span>
             ))}
           </div>
+          <p className="text-sm text-muted">
+            {team.members.length} din {TEAM_MAX} locuri
+          </p>
+          <span className="ml-auto h-3 w-3 rounded-full" style={{ background: team.color }} aria-hidden title="Culoarea echipei pe hartă" />
+        </div>
+      </header>
+
+      {/* icebreaker: vine de la server (LLM sau template), poate întârzia câteva secunde */}
+      <section aria-labelledby="icebreaker-title" className="-mt-4 rounded-[22px] bg-accent p-5 text-on-accent">
+        <h2 id="icebreaker-title" className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-on-accent/65">
+          Întrebare de început
+        </h2>
+        {team.icebreaker ? (
+          <p className="display mt-3 text-[22px] font-semibold leading-snug">{team.icebreaker}</p>
+        ) : team.members.length < 2 ? (
+          <p className="display mt-3 text-lg font-medium leading-snug">Primiți o întrebare de pornire când mai intră cineva în echipă.</p>
         ) : (
-          <p className="mt-1 text-sm text-muted">Încă niciun artist comun. Aveți ce descoperi unii de la alții!</p>
-        )}
-        {team.common_artists.some((a) => mine.has(a)) && (
-          <p className="mt-3 text-xs text-muted">Cei evidențiați sunt și în lista ta.</p>
+          <div role="status" className="mt-3 flex flex-col gap-2">
+            <span className="sr-only">Pregătim o întrebare pentru echipa voastră</span>
+            <span className="block h-5 w-full animate-pulse rounded bg-on-accent/15" />
+            <span className="block h-5 w-3/5 animate-pulse rounded bg-on-accent/15" />
+          </div>
         )}
       </section>
 
-      <section className="rounded-3xl bg-surface p-4">
-        <h2 className="font-semibold">
-          Membri{' '}
-          <span className="text-muted">
-            ({team.members.length + team.pending_invites.length}/{TEAM_MAX})
+      <Section title="Artiști comuni" description="Ascultați de cel puțin doi membri din echipă.">
+        {team.common_artists.length ? (
+          <>
+            <ul className="flex flex-wrap gap-2">
+              {team.common_artists.map((a) => (
+                <li
+                  key={a}
+                  className={`rounded-full px-3.5 py-1.5 text-sm ${mine.has(a) ? 'bg-accent font-medium text-on-accent' : 'bg-surface-2'}`}
+                >
+                  {a}
+                </li>
+              ))}
+            </ul>
+            {team.common_artists.some((a) => mine.has(a)) && (
+              <p className="mt-3 text-xs text-muted">Cei evidențiați sunt și în lista ta.</p>
+            )}
+          </>
+        ) : (
+          <p className="text-sm text-muted">
+            Niciun artist comun încă. Întrebați-vă ce ascultați, de aici pornesc cele mai bune discuții la coadă.
+          </p>
+        )}
+      </Section>
+
+      <Section
+        title="Membri"
+        aside={
+          <span className="text-sm tabular-nums text-muted">
+            {team.members.length + team.pending_invites.length} din {TEAM_MAX}
           </span>
-        </h2>
-        <ul className="mt-2 flex flex-col">
+        }
+      >
+        <ul className="flex flex-col divide-y divide-line">
           {members.map((m) => {
             const isMe = m.user_id === me.id
             return (
-              <li key={m.user_id} className="flex min-h-14 items-center gap-3 border-b border-line/60 last:border-0">
+              <li key={m.user_id} className="flex min-h-14 items-center gap-3">
                 <span
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface-2 font-bold"
-                  style={isMe ? { background: team.color } : undefined}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold"
+                  style={isMe ? { background: team.color, color: '#fff' } : undefined}
                   aria-hidden
                 >
                   {m.display_name.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="flex-1 truncate">
                   {m.display_name}
-                  {isMe && <span className="ml-2 rounded-full bg-surface-2 px-2 py-0.5 text-xs text-muted">tu</span>}
+                  {isMe && <span className="ml-2 text-sm text-muted">(tu)</span>}
                 </span>
                 {!isMe && (
                   <button
                     type="button"
-                    className="min-h-11 px-2 text-sm text-muted active:text-fg"
+                    className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm text-muted hover:text-fg"
                     onClick={() => setReporting(m)}
+                    aria-label={`Raportează pe ${m.display_name}`}
                   >
+                    <Icon name="flag" className="h-4 w-4" />
                     Raportează
                   </button>
                 )}
@@ -376,47 +403,48 @@ function TeamView({
             )
           })}
           {team.pending_invites.map((p) => (
-            <li key={p.user_id} className="flex min-h-14 items-center gap-3 border-b border-line/60 opacity-60 last:border-0">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-dashed border-line font-bold" aria-hidden>
+            <li key={p.user_id} className="flex min-h-14 items-center gap-3 text-muted">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-dashed border-line text-sm font-semibold" aria-hidden>
                 {p.display_name.slice(0, 1).toUpperCase()}
               </span>
               <span className="flex-1 truncate">{p.display_name}</span>
-              <span className="text-xs text-muted">invitat · așteaptă</span>
+              <span className="text-xs">invitat, încă n-a răspuns</span>
             </li>
           ))}
         </ul>
-      </section>
+      </Section>
 
       <FriendsPanel me={me} team={team} />
 
-      {notice && <p className="rounded-2xl bg-ok/10 px-4 py-3 text-sm text-ok">{notice}</p>}
+      {notice && (
+        <p role="status" className="border-l-2 border-ok py-1 pl-3 text-sm text-ok">
+          {notice}
+        </p>
+      )}
       <ErrorText>{error}</ErrorText>
 
-      <section className="flex items-center gap-4 rounded-3xl bg-surface p-4">
-        <div className="flex-1">
-          <h2 className="font-semibold">Ghost mode</h2>
-          <p className="text-sm text-muted">Rămâi în echipă, dar nu apari pe hartă și nu ești pus în echipe noi.</p>
-        </div>
-        <Toggle label="Ghost mode" checked={me.is_ghost} onChange={setGhost} />
-      </section>
+      <Section
+        title="Ghost mode"
+        description="Rămâi în echipă, dar nu apari pe hartă și nu ești pus în echipe noi."
+        aside={<Toggle label="Ghost mode" checked={me.is_ghost} onChange={setGhost} />}
+      />
 
-      {confirmLeave ? (
-        <div className="flex flex-col gap-3 rounded-3xl bg-surface p-4">
-          <p className="text-center">Sigur vrei să ieși din {team.name}?</p>
+      <Section title="Ieși din echipă" description={confirmLeave ? `Sigur ieși din ${team.name}? Punctele rămân la echipă.` : undefined}>
+        {confirmLeave ? (
           <div className="flex gap-2">
-            <Button variant="secondary" className="flex-1" onClick={() => setConfirmLeave(false)}>
+            <Button variant="secondary" className="flex-1" onClick={() => setConfirmLeave(false)} autoFocus>
               Rămân
             </Button>
             <Button variant="danger" className="flex-1" loading={busy} onClick={leave}>
-              Ies
+              Da, ies
             </Button>
           </div>
-        </div>
-      ) : (
-        <Button variant="danger" onClick={() => setConfirmLeave(true)}>
-          Ieși din echipă
-        </Button>
-      )}
+        ) : (
+          <Button variant="danger" className="w-full" onClick={() => setConfirmLeave(true)}>
+            Ieși din echipă
+          </Button>
+        )}
+      </Section>
 
       {reporting && <ReportSheet member={reporting} onClose={() => setReporting(null)} onSubmit={report} />}
     </div>
@@ -437,6 +465,23 @@ function ReportSheet({
   const [reason, setReason] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+
+  // Escape închide; focusul intră în dialog și se întoarce unde era la închidere
+  const closeRef = useRef(onClose)
+  useEffect(() => {
+    closeRef.current = onClose
+  }, [onClose])
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    dialogRef.current?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true })
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current()
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      previous?.focus()
+    }
+  }, [])
 
   async function send() {
     if (!reason) return
@@ -451,33 +496,39 @@ function ReportSheet({
   }
 
   return (
-    <div className="fixed inset-0 z-20 flex items-end bg-black/60" onClick={onClose}>
+    <div className="fixed inset-0 z-[1400] flex items-end bg-black/50" onClick={onClose}>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={`Raportează pe ${member.display_name}`}
-        className="safe-bottom mx-auto w-full max-w-md rounded-t-3xl bg-surface px-5 pt-5"
+        aria-labelledby="report-title"
+        className="safe-bottom mx-auto w-full max-w-md rounded-t-[26px] bg-surface px-5 pt-5"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-xl font-bold">Raportează pe {member.display_name}</h2>
+        <h2 id="report-title" className="text-xl font-semibold tracking-tight">
+          Raportează pe {member.display_name}
+        </h2>
         <p className="mt-1 text-sm text-muted">
           Raportul ajunge la organizatori. {member.display_name} nu află cine l-a raportat.
         </p>
-        <div className="mt-4 flex flex-col gap-2">
-          {REPORT_REASONS.map((r) => (
-            <button
-              key={r}
-              type="button"
-              aria-pressed={reason === r}
-              onClick={() => setReason(r)}
-              className={`min-h-12 rounded-2xl border px-4 text-left ${
-                reason === r ? 'border-accent bg-accent/15' : 'border-line bg-bg'
-              }`}
-            >
-              {r}
-            </button>
-          ))}
-        </div>
+        <fieldset className="mt-4">
+          <legend className="sr-only">Motivul raportării</legend>
+          <div className="flex flex-col divide-y divide-line border-y border-line">
+            {REPORT_REASONS.map((r) => (
+              <label key={r} className="flex min-h-12 cursor-pointer items-center gap-3">
+                <input
+                  type="radio"
+                  name="report-reason"
+                  value={r}
+                  checked={reason === r}
+                  onChange={() => setReason(r)}
+                  className="h-4 w-4 accent-[var(--color-accent)]"
+                />
+                {r}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <div className="mt-3">
           <ErrorText>{error}</ErrorText>
         </div>

@@ -14,6 +14,7 @@ import type {
   Team,
   TeamInvite,
   TeamMarker,
+  PlayerMarker,
 } from '../types'
 import { mockApi } from './api.mock'
 import { supabaseApi } from './api.supabase'
@@ -28,12 +29,17 @@ export interface Api {
   claimTicket(req: ClaimTicketRequest): Promise<Profile>
   /** Doar display_name, artists, is_ghost. */
   updateProfile(patch: ProfilePatch): Promise<Profile>
+  /** Poza de profil (opțională). Clientul o micșorează înainte (JPEG pătrat, max 256 px). */
+  setAvatar(image: Blob): Promise<Profile>
+  removeAvatar(): Promise<Profile>
   signOut(): Promise<void>
 
   // ── hartă (FE-05/06, BE-05) ─────────────────────────────────────────
   joinQueue(queueId: string, x: number, y: number): Promise<{ ok: true }>
   getQueueDensity(): Promise<QueueDensity[]>
   getTeamMarkers(): Promise<TeamMarker[]>
+  /** Jucătorii fără echipă din grupa ta, la coada în care stau (nu poziția exactă). Gol pentru 14–15. */
+  getPlayerMarkers(): Promise<PlayerMarker[]>
   /** Eu + colegii de echipă (fără ghost); [] pentru 14–15. Doar ce permite RLS-ul de pe positions. */
   getTeammatePositions(): Promise<MemberPosition[]>
 
@@ -61,6 +67,8 @@ export interface Api {
 
   // ── battle (RT-01..06) ──────────────────────────────────────────────
   challenge(teamId: string): Promise<Battle>
+  /** 1 vs 1: oricine (și cu echipă) poate provoca un jucător din festivalul și grupa lui, altfel FORBIDDEN. */
+  challengePlayer(userId: string): Promise<Battle>
   respond(battleId: string, accept: boolean): Promise<Battle>
   getQuestion(battleId: string): Promise<BattleQuestion>
   submitAnswer(battleId: string, idx: number, choice: number): Promise<{ ok: true }>
@@ -69,7 +77,7 @@ export interface Api {
   // ── citiri pentru realtime (RT-06): hook-urile le refac la fiecare eveniment ──
   /** Battle-ul, doar citit (nu avansează nimic). FORBIDDEN dacă nu e al echipei tale. */
   getBattle(battleId: string): Promise<Battle>
-  /** Provocările care așteaptă răspuns, unde echipa ta e team_b. */
+  /** Provocările care așteaptă răspuns: unde echipa ta e team_b sau, la 1 vs 1, tu ești cel provocat. */
   getIncomingChallenges(): Promise<Battle[]>
   /** Echipele din festivalul și grupa ta, după scor (descrescător). */
   getLeaderboard(): Promise<LeaderboardEntry[]>

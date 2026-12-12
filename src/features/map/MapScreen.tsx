@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { divIcon, type DragEndEvent, type Map as LeafletMap, type Marker as LeafletMarker } from 'leaflet';
 import { Marker } from 'react-leaflet';
+import { useNavigate } from 'react-router-dom';
 import FestivalMap from './FestivalMap';
 import QueueLayer, { LEVEL_COLOR, LEVEL_LABEL } from './layers/QueueLayer';
 import TeamLayer from './layers/TeamLayer';
+import PlayerLayer from './layers/PlayerLayer';
 import TeammateLayer from './layers/TeammateLayer';
 import PoiLayer from './layers/PoiLayer';
 import LayerToggle, { type Layers } from './components/LayerToggle';
 import Sheet from './components/Sheet';
 import Toast, { type ToastMsg } from './components/Toast';
-import { useQueueDensity, useTeamMarkers, useTeammatePositions } from './hooks';
+import { usePlayerMarkers, useQueueDensity, useTeamMarkers, useTeammatePositions } from './hooks';
 import { queueAt } from './queueAt';
 import { errorText } from './errors';
 import { suggestAlternative } from './suggest';
@@ -20,7 +22,10 @@ import { toLatLng, toPixel, type PixelPoint } from '../../lib/mapCoords';
 import { useSession } from '../user/session';
 import { Button } from '../../components/ui';
 import { ThemeToggle } from '../../components/ThemeProvider';
-import type { Team } from '../../types';
+import { Icon } from '../../components/icons';
+import type { PlayerMarker, Team } from '../../types';
+import { startSoloBattle } from '../battle/currentBattle';
+import { Avatar } from '../user/Avatar';
 
 // Punctul „tu” se trage cu degetul (fără GPS): zonă de atingere de 44px, portocaliu cât timp nu ești la o coadă.
 const meIcon = divIcon({ html: '<div class="qu-me"></div>', className: 'qu-me-drag', iconSize: [44, 44], iconAnchor: [22, 22] });
@@ -41,11 +46,15 @@ export default function MapScreen() {
   const [draft, setDraft] = useState<PixelPoint>({ x: mapInfo.width / 2, y: mapInfo.height / 2 });
   const [joining, setJoining] = useState(false);
   const [myTeam, setMyTeam] = useState<Team | null>(null);
-  const [layers, setLayers] = useState<Layers>({ queues: true, density: true, teams: true, pois: false });
+  const [layers, setLayers] = useState<Layers>({ queues: true, density: true, teams: true, players: true, pois: false });
+  const [player, setPlayer] = useState<PlayerMarker | null>(null);
+  const [challenging, setChallenging] = useState(false);
+  const navigate = useNavigate();
   const [finding, setFinding] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [leaflet, setLeaflet] = useState<LeafletMap | null>(null);
   const [toast, setToast] = useState<ToastMsg | null>(null);
+  const [listOpen, setListOpen] = useState(false);
   const say = useCallback((text: string, tone?: ToastMsg['tone']) => setToast({ id: Date.now(), text, tone }), []);
 
   const otherFestival = !!me && me.festival_id !== festival.id;
@@ -53,7 +62,7 @@ export default function MapScreen() {
 
   useEffect(() => { api.getMyTeam().then(setMyTeam).catch(() => {}); }, []);
 
-  const { data: densityList } = useQueueDensity();
+  const { data: densityList, error: densityError } = useQueueDensity();
   const density = useMemo(() => {
     const m = new Map<string, DensityView>();
     for (const d of densityList ?? []) {
@@ -63,6 +72,7 @@ export default function MapScreen() {
     return m;
   }, [densityList]);
   const { data: teamMarkers, refresh: refreshMarkers } = useTeamMarkers(teamsAllowed);
+  const { data: playerMarkers } = usePlayerMarkers(teamsAllowed);
   const { data: positions, refresh: refreshPositions } = useTeammatePositions(teamsAllowed);
 
   // după un refresh al paginii, punctul tău vine de la server până îl muți tu
@@ -135,11 +145,26 @@ export default function MapScreen() {
     }
   };
 
+  /** 1 vs 1 cu un jucător solo de pe hartă: trimite provocarea și deschide ecranul Battle. */
+  const challengePlayer = async () => {
+    if (!player) return;
+    setChallenging(true);
+    try {
+      await startSoloBattle(player);
+      navigate('/battle');
+    } catch (e) {
+      say(errorText(e), 'error');
+      setChallenging(false);
+    }
+  };
+
   /** Sugestia Waze: centrează harta pe coada alternativă și îi deschide fișa (fără punct de tap). */
   const goTo = (queueId: string) => {
     const q = queues.find((x) => x.id === queueId);
     if (!q) return;
-    leaflet?.flyTo(toLatLng(q.anchor), Math.max(leaflet.getZoom(), 0.5), { duration: 0.6 });
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    leaflet?.flyTo(toLatLng(q.anchor), Math.max(leaflet.getZoom(), 0.5), { duration: 0.6, animate: !reduce });
+    setListOpen(false);
     setSelectedId(q.id);
     setTap(null);
   };
@@ -150,6 +175,7 @@ export default function MapScreen() {
         {layers.pois && <PoiLayer pois={pois} />}
         <QueueLayer queues={queues} density={density} showOutlines={layers.queues} showDensity={layers.density} selectedId={selectedId} />
         {teamsAllowed && layers.teams && teamMarkers && <TeamLayer markers={teamMarkers} queues={queues} myTeamId={myTeam?.id ?? null} />}
+        {teamsAllowed && layers.players && playerMarkers && <PlayerLayer players={playerMarkers} queues={queues} onSelect={setPlayer} />}
         {teamsAllowed && layers.teams && myTeam && positions && <TeammateLayer members={positions} color={myTeam.color} />}
         {!otherFestival && (
           <Marker position={toLatLng(myPos ?? draft)} icon={myPos ? meIcon : draftIcon} draggable autoPan
@@ -158,29 +184,45 @@ export default function MapScreen() {
       </FestivalMap>
 
       <header className="safe-top pointer-events-none absolute inset-x-0 top-0 z-[1000]">
-        <div className="pointer-events-auto mx-3 mb-2 flex items-center justify-between rounded-2xl border border-line bg-surface/90 px-4 py-2 shadow-lg backdrop-blur">
-          <span className="text-lg font-extrabold">{festival.name}</span>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted">{me ? `${me.display_name} · ${AGE_LABEL[me.age_group]}` : '…'}</span>
+        <div className="pointer-events-auto mx-3 mb-2 flex items-center justify-between gap-2 rounded-full bg-surface py-1 pl-5 pr-1 shadow-[0_1px_3px_rgba(0,0,0,.25)]">
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-bold leading-tight">{festival.name}</h1>
+            <p className="truncate text-xs text-muted">{me ? `${me.display_name} · ${AGE_LABEL[me.age_group]}` : 'Se încarcă profilul…'}</p>
+          </div>
+          <div className="flex items-center">
+            <button
+              type="button"
+              onClick={() => { setSelectedId(null); setTeamOpen(false); setListOpen(true); }}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-sm font-medium hover:bg-line"
+            >
+              <Icon name="list" className="h-5 w-5" />
+              Cozi
+            </button>
             <ThemeToggle />
           </div>
         </div>
         <div className="pointer-events-auto"><LayerToggle layers={layers} onChange={setLayers} teamsAllowed={teamsAllowed} /></div>
         {me && me.age_group === '14_15' && !otherFestival && (
-          <div className="pointer-events-auto mx-3 mt-1 rounded-xl border border-line bg-surface-2/95 px-4 py-2 text-center text-sm font-medium shadow">
-            Harta echipelor e disponibilă de la 16 ani
-          </div>
+          <p className="pointer-events-auto mx-3 mt-1 rounded-2xl bg-surface px-4 py-2.5 text-sm">
+            Echipele de pe hartă se văd de la 16 ani. Cozile și timpii de așteptare îi vezi oricum.
+          </p>
         )}
         {otherFestival && (
-          <div className="pointer-events-auto mx-3 mt-1 rounded-xl border border-line bg-surface-2/95 px-4 py-2 text-center text-sm font-medium shadow">
-            Biletul tău e pentru alt festival. Harta lui vine în curând.
-          </div>
+          <p className="pointer-events-auto mx-3 mt-1 rounded-2xl bg-surface px-4 py-2.5 text-sm">
+            Biletul tău e pentru alt festival. Harta lui nu e încă în aplicație.
+          </p>
+        )}
+        {densityError != null && (
+          <p role="alert" className="pointer-events-auto mx-3 mt-1 flex items-center gap-2 rounded-2xl bg-surface px-4 py-2.5 text-sm">
+            <Icon name="alert" className="h-4 w-4 shrink-0 text-danger" />
+            Nu am putut actualiza timpii de așteptare. Reîncercăm la fiecare 10 secunde.
+          </p>
         )}
       </header>
 
       {!myPos && !otherFestival && !selected && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] p-3">
-          <p className="rounded-2xl border border-line bg-surface/95 px-4 py-3 text-center text-sm font-medium shadow-lg">
+          <p className="rounded-2xl bg-surface px-4 py-3 text-center text-sm font-medium shadow-[0_1px_3px_rgba(0,0,0,.25)]">
             Trage punctul portocaliu în coada în care stai
           </p>
         </div>
@@ -189,28 +231,28 @@ export default function MapScreen() {
       {myPos && !selected && !teamOpen && (
         <div className="absolute inset-x-0 bottom-0 z-[1000] p-3">
           {myTeam ? (
-            <button onClick={() => setTeamOpen(true)} className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[17px] font-bold shadow-lg">
-              <span className="h-4 w-4 rounded-full" style={{ background: myTeam.color }} /> {myTeam.name} · {myTeam.members.length} membri
+            <button type="button" onClick={() => setTeamOpen(true)} className="mx-auto flex min-h-14 w-full max-w-md items-center justify-center gap-2 rounded-full bg-surface text-base font-semibold shadow-[0_1px_3px_rgba(0,0,0,.25)]">
+              <span className="h-3 w-3 rounded-full" style={{ background: myTeam.color }} aria-hidden /> {myTeam.name} · {myTeam.members.length} {myTeam.members.length === 1 ? 'membru' : 'membri'}
             </button>
           ) : (
-            <Button onClick={findTeam} loading={finding} className="min-h-14 w-full shadow-lg">Găsește echipă</Button>
+            <Button onClick={findTeam} loading={finding} className="mx-auto flex min-h-14 w-full max-w-md">Găsește echipă</Button>
           )}
         </div>
       )}
 
-      <Sheet open={teamOpen && !!myTeam} onClose={() => setTeamOpen(false)}>
+      <Sheet open={teamOpen && !!myTeam} onClose={() => setTeamOpen(false)} label="Echipa ta">
         {myTeam && (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <span className="h-10 w-10 shrink-0 rounded-full" style={{ background: myTeam.color }} />
+              <span className="h-10 w-1 shrink-0 rounded-full" style={{ background: myTeam.color }} aria-hidden />
               <div>
-                <h2 className="text-xl font-bold leading-tight">{myTeam.name}</h2>
+                <h2 className="text-xl font-semibold leading-tight tracking-tight">{myTeam.name}</h2>
                 <p className="text-sm text-muted">{queues.find((q) => q.id === myTeam.queue_id)?.name}</p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
               {myTeam.members.map((m) => (
-                <span key={m.user_id} className={`rounded-full px-3 py-1 text-sm ${m.user_id === me?.id ? 'bg-accent text-white' : 'bg-surface-2'}`}>{m.display_name}</span>
+                <span key={m.user_id} className={`rounded-full px-3.5 py-1.5 text-sm ${m.user_id === me?.id ? 'bg-accent text-on-accent' : 'bg-surface-2'}`}>{m.display_name}{m.user_id === me?.id ? ' (tu)' : ''}</span>
               ))}
             </div>
             {myTeam.common_artists.length > 0 && (
@@ -220,30 +262,70 @@ export default function MapScreen() {
         )}
       </Sheet>
 
+      <Sheet open={!!player} onClose={() => setPlayer(null)} label={player ? `Jucătorul ${player.name}` : 'Jucător'}>
+        {player && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <Avatar name={player.name} url={player.avatar_url} size={56} />
+              <div className="min-w-0">
+                <h2 className="display truncate text-2xl font-bold leading-tight">{player.name}</h2>
+                <p className="text-sm text-muted">
+                  Joacă singur la {queues.find((q) => q.id === player.queue_id)?.name ?? 'coadă'}
+                  {player.common > 0 ? ` · ${player.common} ${player.common === 1 ? 'artist comun' : 'artiști comuni'}` : ''}
+                </p>
+              </div>
+            </div>
+            <Button onClick={challengePlayer} loading={challenging} className="w-full">Provoacă la 1 vs 1</Button>
+          </div>
+        )}
+      </Sheet>
+
       <Toast msg={toast} onDone={() => setToast(null)} />
 
-      <Sheet open={!!selected} onClose={() => setSelectedId(null)}>
+      <Sheet open={listOpen} onClose={() => setListOpen(false)} label="Lista cozilor">
+        <h2 className="page-title">Cozi</h2>
+        <p className="mt-1 text-sm text-muted">Ordonate după timpul estimat. Alege una ca s-o vezi pe hartă.</p>
+        {!densityList && densityError == null && <p role="status" className="mt-4 text-sm text-muted">Se încarcă timpii de așteptare…</p>}
+        <ul className="mt-3 divide-y divide-line">
+          {[...queues]
+            .sort((a, b) => (density.get(a.id)?.wait_min ?? Infinity) - (density.get(b.id)?.wait_min ?? Infinity))
+            .map((q) => {
+              const d = density.get(q.id);
+              return (
+                <li key={q.id}>
+                  <button type="button" onClick={() => goTo(q.id)} className="flex min-h-12 w-full items-center gap-3 text-left hover:text-accent-ink">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: d ? LEVEL_COLOR[d.level] : 'var(--color-line)' }} aria-hidden />
+                    <span className="flex-1 truncate">{q.name}</span>
+                    <span className="text-sm tabular-nums text-muted">{d ? `~${d.wait_min} min · ${LEVEL_LABEL[d.level]}` : 'fără date'}</span>
+                  </button>
+                </li>
+              );
+            })}
+        </ul>
+      </Sheet>
+
+      <Sheet open={!!selected} onClose={() => setSelectedId(null)} label={selected ? `Coada ${selected.name}` : 'Coadă'}>
         {selected && (
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-3">
-              <h2 className="text-xl font-bold leading-tight">{selected.name}</h2>
+              <h2 className="display text-2xl font-bold leading-tight">{selected.name}</h2>
               {selDensity && (
-                <span className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold text-white" style={{ background: LEVEL_COLOR[selDensity.level] }}>
+                <span className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold text-[#12110f]" style={{ background: LEVEL_COLOR[selDensity.level] }}>
                   {LEVEL_LABEL[selDensity.level]}
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3 text-center">
-              <div className="rounded-xl bg-surface-2 p-3"><div className="text-2xl font-bold">{selDensity?.count ?? '—'}</div><div className="text-xs text-muted">oameni la coadă</div></div>
-              <div className="rounded-xl bg-surface-2 p-3"><div className="text-2xl font-bold">~{selDensity?.wait_min ?? '—'} min</div><div className="text-xs text-muted">timp estimat</div></div>
-            </div>
+            <dl className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl bg-surface-2 p-4"><dt className="eyebrow">Timp estimat</dt><dd className="display mt-1 text-4xl font-bold tabular-nums">{selDensity ? `~${selDensity.wait_min} min` : '—'}</dd></div>
+              <div className="rounded-2xl bg-surface-2 p-4"><dt className="eyebrow">La coadă</dt><dd className="display mt-1 text-4xl font-bold tabular-nums">{selDensity?.count ?? '—'}</dd></div>
+            </dl>
             {suggestion && (
-              <div className="flex items-center gap-3 rounded-xl border border-ok/40 bg-ok/10 p-3">
+              <div className="flex items-center gap-3 border-l-2 border-ok py-1 pl-3">
                 <p className="flex-1 text-sm">
                   La <b>{suggestion.queue.name}</b> aștepți ~{suggestion.wait_min} min
                   <span className="text-ok"> (−{suggestion.saves_min} min)</span>
                 </p>
-                <button onClick={() => goTo(suggestion.queue.id)} className="min-h-11 shrink-0 rounded-xl bg-ok px-3 text-sm font-semibold text-bg">Arată pe hartă</button>
+                <button type="button" onClick={() => goTo(suggestion.queue.id)} className="min-h-11 shrink-0 rounded-full bg-surface-2 px-4 text-sm font-semibold hover:bg-line">Arată pe hartă</button>
               </div>
             )}
             {tap ? (
@@ -251,7 +333,7 @@ export default function MapScreen() {
                 {myPos?.queue_id === selected.id ? 'Mută-mă aici' : 'Sunt aici'}
               </Button>
             ) : (
-              <p className="rounded-xl bg-surface-2 p-3 text-center text-sm text-muted">Când ajungi acolo, atinge coada pe hartă și apasă „Sunt aici”.</p>
+              <p className="text-sm text-muted">Când ajungi acolo, atinge coada pe hartă și apasă „Sunt aici”.</p>
             )}
           </div>
         )}

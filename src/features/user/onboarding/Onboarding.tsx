@@ -2,7 +2,9 @@ import { lazy, Suspense, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ThemeToggle } from '../../../components/ThemeProvider'
 import { ArtistPicker } from '../ArtistPicker'
-import { Button, ErrorText } from '../../../components/ui'
+import { Button, ErrorText, inputClass } from '../../../components/ui'
+import { Icon } from '../../../components/icons'
+import { Ticket } from '../../../components/Ticket'
 import demoTickets from '../data/demo-tickets.json'
 
 // Online (secret real pe server) biletele demo n-ar trece: le ascundem cu VITE_DEMO_TICKETS=false.
@@ -11,7 +13,10 @@ import festivals from '../data/festivals.json'
 import { useSession } from '../session'
 import { parseTicket, type ParsedTicket } from '../ticket'
 import { api } from '../../../services/api'
-import { ApiError, ARTISTS_MIN, DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, type Festival } from '../../../types'
+import { ApiError, ARTISTS_MAX, ARTISTS_MIN, DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, type Festival } from '../../../types'
+
+/** Model fix de „QR” pentru biletul desenat din primul pas (decorativ). */
+const QR_DOTS = [1,1,0,1,0,1, 1,0,1,1,0,0, 0,1,1,0,1,1, 1,0,0,1,1,0].map(Boolean)
 
 const QrScanner = lazy(() => import('./QrScanner').then((m) => ({ default: m.QrScanner })))
 
@@ -62,28 +67,39 @@ export function Onboarding() {
 
   return (
     <div className="app-height safe-top safe-bottom mx-auto flex max-w-md flex-col px-5">
-      <header className="mb-6 flex items-center gap-3">
+      <header className="mb-8 flex items-center gap-3">
         {step !== 'ticket' ? (
-          <button type="button" onClick={back} aria-label="Înapoi" className="-ml-2 min-h-11 min-w-11 text-2xl">
-            ‹
+          <button
+            type="button"
+            onClick={back}
+            aria-label="Înapoi la pasul anterior"
+            className="-ml-2.5 grid min-h-11 min-w-11 place-items-center rounded-lg text-muted hover:text-fg"
+          >
+            <Icon name="back" className="h-6 w-6" />
           </button>
         ) : (
-          <span className="text-xl font-black tracking-tight">
-            Queue<span className="text-accent">Up</span>
+          <span className="flex items-center gap-2.5">
+            <span className="brand-mark" aria-hidden="true">
+              Q
+            </span>
+            <span className="brand-name">QueueUp</span>
           </span>
         )}
         <div className="ml-auto flex items-center gap-3">
-          <div className="flex gap-1.5" aria-label={`Pasul ${STEPS.indexOf(step) + 1} din 3`}>
-            {STEPS.map((s, i) => (
+          <p className="flex items-center gap-1.5" aria-label={`Pasul ${STEPS.indexOf(step) + 1} din 3`}>
+            {STEPS.map((st, i) => (
               <span
-                key={s}
-                className={`h-1.5 w-8 rounded-full ${i <= STEPS.indexOf(step) ? 'bg-accent' : 'bg-line'}`}
+                key={st}
+                aria-hidden="true"
+                className={`h-1.5 rounded-full transition-[width] ${i === STEPS.indexOf(step) ? 'w-6 bg-accent' : i < STEPS.indexOf(step) ? 'w-1.5 bg-fg' : 'w-1.5 bg-line'}`}
               />
             ))}
-          </div>
+          </p>
           <ThemeToggle />
         </div>
       </header>
+
+      <main className="flex flex-1 flex-col">
 
       {step === 'ticket' && (
         <TicketStep
@@ -104,21 +120,26 @@ export function Onboarding() {
             setStep('artists')
           }}
         >
-          <h1 className="text-3xl font-bold">Cum să-ți spunem?</h1>
+          <h1 className="page-title">Cum să-ți spunem?</h1>
           <p className="mt-2 text-muted">
-            Bilet pentru <span className="text-fg">{festivalName(ticket.payload.f)}</span>. Numele îl vede doar
-            echipa ta.
+            Bilet pentru <span className="text-fg">{festivalName(ticket.payload.f)}</span>. Numele îl vede echipa
+            ta și, dacă joci singur, ceilalți din grupa ta de vârstă.
           </p>
+          <label htmlFor="display-name" className="mt-8 text-sm font-medium">
+            Nume afișat
+          </label>
           <input
+            id="display-name"
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={DISPLAY_NAME_MAX}
             placeholder="Nume sau poreclă"
             autoComplete="nickname"
-            className="mt-8 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-lg text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+            aria-describedby="display-name-hint"
+            className={`mt-2 text-lg ${inputClass}`}
           />
-          <p className="mt-2 text-sm text-muted">
+          <p id="display-name-hint" className="mt-2 text-sm text-muted">
             {DISPLAY_NAME_MIN}–{DISPLAY_NAME_MAX} caractere. Nu folosi numele complet.
           </p>
           <div className="mt-auto pt-6">
@@ -131,8 +152,11 @@ export function Onboarding() {
 
       {step === 'artists' && (
         <div className="flex flex-1 flex-col">
-          <h1 className="text-3xl font-bold">Pe cine asculți?</h1>
-          <p className="mt-2 mb-6 text-muted">Te punem în echipă cu oameni din coadă care ascultă aceeași muzică.</p>
+          <h1 className="page-title">Pe cine asculți?</h1>
+          <p className="mt-2 mb-6 text-muted">
+            Alege între {ARTISTS_MIN} și {ARTISTS_MAX} artiști din line-up. Te punem în echipă cu oameni din aceeași coadă care au
+            ales măcar unul la fel.
+          </p>
           <ArtistPicker value={artists} onChange={setArtists} />
           <div className="sticky bottom-0 mt-auto flex flex-col gap-3 bg-bg pt-6 pb-2">
             <ErrorText>{error}</ErrorText>
@@ -142,6 +166,7 @@ export function Onboarding() {
           </div>
         </div>
       )}
+      </main>
     </div>
   )
 }
@@ -163,16 +188,40 @@ function TicketStep({ onTicket, error }: { onTicket: (t: ParsedTicket) => void; 
 
   return (
     <div className="flex flex-1 flex-col">
-      <h1 className="text-3xl font-bold">Scanează biletul</h1>
-      <p className="mt-2 text-muted">
-        Biletul dovedește festivalul și vârsta. Nu poți schimba grupa de vârstă după aceea.
+      <Ticket
+        className="mb-8 rotate-[-2deg]"
+        main={
+          <div aria-hidden="true">
+            <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.08em] text-on-accent/65">
+              <span>Bilet de acces</span>
+              <span>QU1</span>
+            </div>
+            <p className="display mt-6 text-3xl font-bold leading-none">Nibiru</p>
+            <p className="mt-1 text-sm text-on-accent/70">Începe pe 5 aug 2027</p>
+          </div>
+        }
+        stub={
+          <div className="flex items-center justify-between" aria-hidden="true">
+            <div className="grid grid-cols-6 gap-[3px]">
+              {QR_DOTS.map((on, i) => (
+                <span key={i} className={`h-2 w-2 rounded-[2px] ${on ? 'bg-on-accent' : 'bg-on-accent/15'}`} />
+              ))}
+            </div>
+            <span className="font-mono text-xs text-on-accent/70">NB-0042</span>
+          </div>
+        }
+      />
+      <h1 className="page-title">Scanează biletul</h1>
+      <p className="mt-3 text-muted">
+        Codul QR de pe bilet ne spune la ce festival ești și în ce grupă de vârstă (14–15, 16–17 sau 18+). Grupa nu se
+        mai poate schimba după aceea.
       </p>
 
-      <div className="mt-6 flex flex-col gap-3">
+      <div className="mt-8 flex flex-col gap-3">
         <ErrorText>{localError ?? error}</ErrorText>
 
         {mode === 'scan' && (
-          <Suspense fallback={<p className="text-muted">Pornesc camera…</p>}>
+          <Suspense fallback={<p role="status" className="text-muted">Pornesc camera…</p>}>
             <QrScanner onResult={accept} onClose={() => setMode('choose')} />
           </Suspense>
         )}
@@ -185,14 +234,17 @@ function TicketStep({ onTicket, error }: { onTicket: (t: ParsedTicket) => void; 
               accept(pasted)
             }}
           >
+            <label htmlFor="ticket-code" className="text-sm font-medium">
+              Codul de pe bilet
+            </label>
             <textarea
+              id="ticket-code"
               autoFocus
               value={pasted}
               onChange={(e) => setPasted(e.target.value)}
               rows={4}
               placeholder="QU1.…"
-              className="w-full rounded-2xl border border-line bg-surface px-4 py-3 font-mono text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
-              style={{ fontSize: 16 }}
+              className={`font-mono ${inputClass}`}
             />
             <Button type="submit" disabled={!pasted.trim()}>
               Folosește codul
@@ -204,17 +256,22 @@ function TicketStep({ onTicket, error }: { onTicket: (t: ParsedTicket) => void; 
         )}
 
         {mode === 'demo' && (
-          <div className="flex flex-col gap-2">
-            {demoTickets.map((d) => (
-              <button
-                key={d.ticket}
-                type="button"
-                onClick={() => accept(d.ticket)}
-                className="min-h-12 rounded-2xl border border-line bg-surface px-4 py-3 text-left active:bg-surface-2"
-              >
-                {d.label}
-              </button>
-            ))}
+          <div className="flex flex-col">
+            <p className="mb-2 text-sm text-muted">Bilete de test, ca să vezi aplicația fără un bilet real.</p>
+            <ul className="divide-y divide-line border-y border-line">
+              {demoTickets.map((d) => (
+                <li key={d.ticket}>
+                  <button
+                    type="button"
+                    onClick={() => accept(d.ticket)}
+                    className="flex min-h-12 w-full items-center gap-3 py-3 text-left hover:text-accent-ink"
+                  >
+                    <Icon name="ticket" className="h-5 w-5 shrink-0 text-muted" />
+                    {d.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
             <Button type="button" variant="ghost" onClick={() => setMode('choose')}>
               Înapoi
             </Button>
@@ -223,15 +280,19 @@ function TicketStep({ onTicket, error }: { onTicket: (t: ParsedTicket) => void; 
 
         {mode === 'choose' && (
           <>
-            <Button onClick={() => setMode('scan')}>📷 Scanează QR</Button>
-            <Button variant="secondary" onClick={() => setMode('paste')}>
-              Lipește codul
+            <Button icon="camera" onClick={() => setMode('scan')}>
+              Scanează codul QR
             </Button>
-            {showDemo && (
-              <Button variant="secondary" onClick={() => setMode('demo')}>
-                Bilet demo
+            <div className={showDemo ? 'grid grid-cols-2 gap-3' : 'flex flex-col'}>
+              <Button variant="secondary" icon="clipboard" className="whitespace-nowrap px-3" onClick={() => setMode('paste')}>
+                Lipește codul
               </Button>
-            )}
+              {showDemo && (
+                <Button variant="secondary" icon="ticket" className="whitespace-nowrap px-3" onClick={() => setMode('demo')}>
+                  Bilet demo
+                </Button>
+              )}
+            </div>
           </>
         )}
       </div>

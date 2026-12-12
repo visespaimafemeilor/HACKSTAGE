@@ -6,6 +6,7 @@
 // (idempotent) cu un jitter de 0–400 ms. Primul apel câștigă, ceilalți primesc update-ul prin canal.
 
 import { useCallback, useEffect, useState } from 'react'
+import { serverClockOffset } from '../../lib/supabase'
 import { api } from '../../services/api'
 import type { BattleQuestion } from '../../types'
 import { QUESTION_SECONDS } from './constants'
@@ -17,7 +18,7 @@ const POLL_MS = 1500
 
 /** Ora serverului. În mock e ora telefonului; pe backend se corectează din header-ul Date. */
 function serverNow() {
-  return Date.now()
+  return Date.now() + serverClockOffset()
 }
 
 export function useBattle(battleId: string) {
@@ -46,6 +47,14 @@ export function useBattle(battleId: string) {
     const t = setInterval(() => setNow(serverNow()), 200)
     return () => clearInterval(t)
   }, [])
+
+  // cât timp provocarea așteaptă: battle-next la 1,5 s. Acceptul unui om vine prin canal, dar o echipă
+  // (sau un jucător) de boți acceptă doar când cineva apelează battle_next, la fel ca expirarea după 60 s.
+  useEffect(() => {
+    if (battle?.status !== 'pending') return
+    const t = setInterval(refresh, POLL_MS)
+    return () => clearInterval(t)
+  }, [battle?.status, refresh])
 
   // întrebarea curentă (fără răspunsul corect)
   useEffect(() => {
