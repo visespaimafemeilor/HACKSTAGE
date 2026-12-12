@@ -2,13 +2,12 @@
 // supabase/migrations/20261212150000_match.sql. Aceleași tipuri și erori ca api.mock.team.ts
 // (NOT_IN_QUEUE, ALREADY_IN_TEAM, FORBIDDEN pentru ghost, UNAUTHENTICATED).
 // getMyTeam prin RPC-ul get_my_team (20261212180000_realtime.sql), getLeaderboard citește teams prin RLS,
-// reportUser scrie în reports prin politica „report as me”.
+// reportUser scrie în reports prin politica „report as me”; prietenii și echipele de prieteni prin RPC-urile
+// din 20261212210300_friends.sql (aceleași reguli ca mock-ul: aceeași grupă, max 6 cu invitațiile).
 import { supabase } from '../../lib/supabase'
 import { toApiError } from '../../services/supabase-errors'
 import type { Api, Unsubscribe } from '../../services/api'
-import { ApiError, type LeaderboardEntry, type Team } from '../../types'
-import { friendCode } from './data/bots'
-import { teamMock } from './api.mock.team'
+import { ApiError, type Friend, type LeaderboardEntry, type Team, type TeamInvite } from '../../types'
 
 export type TeamSupabaseApi = Pick<
   Api,
@@ -33,6 +32,12 @@ async function requireUid(): Promise<string> {
   const uid = data.session?.user.id
   if (!uid) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
   return uid
+}
+
+async function rpc<T = unknown>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await supabase().rpc(fn, args)
+  if (error) throw toApiError(error)
+  return data as T
 }
 
 async function fetchMyTeam(): Promise<Team | null> {
@@ -148,17 +153,25 @@ export const teamSupabase: TeamSupabaseApi = {
     }
   },
 
-  async getFriendCode() {
-    return friendCode(await requireUid())
+  // ── prieteni și echipe de prieteni: RPC-urile din 20261212210300_friends.sql ──
+  // Codul vine de la server (friend_code), ca add_friend să găsească exact același cod.
+  getFriendCode: () => rpc<string>('my_friend_code'),
+  getFriends: async () => (await rpc<Friend[] | null>('get_friends')) ?? [],
+  addFriend: (code) => rpc<Friend>('add_friend', { p_code: code }),
+  async removeFriend(userId) {
+    await rpc('remove_friend', { p_user: userId })
   },
-
-  getFriends: teamMock.getFriends,
-  addFriend: teamMock.addFriend,
-  removeFriend: teamMock.removeFriend,
-  createTeam: teamMock.createTeam,
-  inviteToTeam: teamMock.inviteToTeam,
-  getInvites: teamMock.getInvites,
-  respondInvite: teamMock.respondInvite,
+  // tu singur în echipă: icebreaker-ul se cere când intră și alții (la următoarea citire a echipei)
+  async createTeam(name) {
+    return toTeam(await rpc('create_team', { p_name: name }))!
+  },
+  async inviteToTeam(userId) {
+    return toTeam(await rpc('invite_to_team', { p_user: userId }))!
+  },
+  getInvites: async () => (await rpc<TeamInvite[] | null>('get_invites')) ?? [],
+  async respondInvite(teamId, accept) {
+    return requestIcebreaker(toTeam(await rpc('respond_invite', { p_team: teamId, p_accept: accept })))
+  },
 
   // RLS „teams same group”: doar echipele din festivalul și grupa ta
   async getLeaderboard() {
