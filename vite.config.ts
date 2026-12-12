@@ -8,7 +8,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // „prompt”: noi decidem când se reîncarcă (src/lib/pwaUpdate.ts), ca să nu întrerupem un battle
+      registerType: 'prompt',
       includeAssets: ['favicon.svg'],
       manifest: {
         name: 'QueueUp',

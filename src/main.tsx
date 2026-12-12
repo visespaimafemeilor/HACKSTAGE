@@ -11,8 +11,11 @@ import { userRoutes } from './features/user/routes'
 import { SessionProvider } from './features/user/session'
 import { ThemeProvider } from './components/ThemeProvider'
 import './index.css'
+import { startPwaUpdates } from './lib/pwaUpdate'
 
 const appRoutes = [...mapRoutes, ...teamRoutes, ...battleRoutes, ...userRoutes]
+
+startPwaUpdates()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
