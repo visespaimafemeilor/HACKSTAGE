@@ -1,0 +1,29 @@
+{
+  "name": "hackstage",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "tickets": "node --env-file=.env --import tsx scripts/make-tickets.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/visespaimafemeilor/HACKSTAGE.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/visespaimafemeilor/HACKSTAGE/issues"
+  },
+  "homepage": "https://github.com/visespaimafemeilor/HACKSTAGE#readme",
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

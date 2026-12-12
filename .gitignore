@@ -1,0 +1,10 @@
+node_modules/
+dist/
+
+# secrete: nu ajung niciodata pe GitHub
+.env
+.env.*
+!.env.example
+
+# biletele generate (se refac oricand cu: npm run tickets)
+tickets/
