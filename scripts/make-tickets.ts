@@ -9,11 +9,17 @@
  * ca serverul să verifice aceleași caractere pe care le citește din QR.
  *
  * Rulare:  npm run tickets
- * Rezultat: folderul tickets/ cu câte un PNG per bilet, tickets.json și index.html
- *           (deschide index.html pe laptop și scanează QR-urile cu telefonul).
+ * Rezultat:
+ *   - tickets/  (ignorat de git): câte un PNG per bilet, tickets.json și index.html
+ *     (deschide index.html pe laptop și scanează QR-urile cu telefonul);
+ *   - src/features/user/data/demo-tickets.json: biletele din butonul „Bilet demo” al aplicației.
+ *
+ * Secretul: TICKET_SECRET din .env. Dacă lipsește, se folosește secretul de dezvoltare
+ * al mock-ului (queueup-dev-secret), ca biletele să meargă cu VITE_USE_MOCKS=true.
+ * Pentru backend-ul real pune în .env același secret ca în Edge Function claim-ticket.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import QRCode from "qrcode";
 
@@ -21,6 +27,10 @@ import QRCode from "qrcode";
 
 const PREFIX = "QU1";
 const OUT_DIR = path.resolve("tickets");
+const FESTIVALS_FILE = path.resolve("src/features/user/data/festivals.json");
+const DEMO_TICKETS_FILE = path.resolve("src/features/user/data/demo-tickets.json");
+/** același secret ca DEV_TICKET_SECRET din src/features/user/api.mock.user.ts */
+const DEV_TICKET_SECRET = "queueup-dev-secret";
 
 type FestivalId = "beach-please" | "nibiru";
 type AgeGroup = "14_15" | "16_17" | "18_plus";
@@ -34,10 +44,24 @@ interface Festival {
   code: string;
 }
 
-const FESTIVALS: Festival[] = [
-  { id: "beach-please", name: "Beach, Please!", startsOn: "2027-07-08", code: "BP" },
-  // TODO: data de start pentru Nibiru e de confirmat cu echipa (trebuie să fie aceeași ca în tabelul festivals din SQL)
-  { id: "nibiru", name: "Nibiru", startsOn: "2027-08-12", code: "NB" },
+const FESTIVAL_CODES: Record<FestivalId, string> = { "beach-please": "BP", nibiru: "NB" };
+
+/** Festivalurile vin din același fișier pe care îl folosește aplicația, ca datele să nu difere. */
+async function loadFestivals(): Promise<Festival[]> {
+  const raw = JSON.parse(await readFile(FESTIVALS_FILE, "utf8")) as { id: FestivalId; name: string; starts_on: string }[];
+  return raw.map((f) => ({ id: f.id, name: f.name, startsOn: f.starts_on, code: FESTIVAL_CODES[f.id] ?? f.id.slice(0, 2).toUpperCase() }));
+}
+
+/**
+ * Personajele din butonul „Bilet demo” (aceleași ca în exemplul din planul tehnic).
+ * Au id-uri fixe, ca biletele să rămână aceleași la fiecare rulare.
+ */
+const DEMO_PERSONAS: { label: string; f: FestivalId; bd: string; tid: string }[] = [
+  { label: "Ana · 17 ani · Beach, Please!", f: "beach-please", bd: "2010-03-14", tid: "BP-0042" },
+  { label: "Ioana · 15 ani · Beach, Please!", f: "beach-please", bd: "2012-05-01", tid: "BP-0101" },
+  { label: "Vlad · 21 ani · Beach, Please!", f: "beach-please", bd: "2005-09-20", tid: "BP-0777" },
+  { label: "Radu · 16 ani · Nibiru", f: "nibiru", bd: "2011-02-10", tid: "NB-0016" },
+  { label: "Mara · 19 ani · Nibiru", f: "nibiru", bd: "2008-01-30", tid: "NB-0019" },
 ];
 
 /**
@@ -132,25 +156,32 @@ interface TicketRecord {
 function readSecret(): string {
   const secret = process.env.TICKET_SECRET?.trim();
   if (!secret) {
-    console.error("Lipsește TICKET_SECRET. Copiază .env.example în .env și completează secretul.");
-    process.exit(1);
+    console.log(`TICKET_SECRET nu e setat: folosesc secretul de dezvoltare al mock-ului („${DEV_TICKET_SECRET}”).\n`);
+    return DEV_TICKET_SECRET;
   }
   if (secret.length < 32) {
     console.error("TICKET_SECRET e prea scurt (minimum 32 de caractere).");
     process.exit(1);
   }
+  console.log("Folosesc TICKET_SECRET din .env. Biletele vor merge doar pe backend-ul cu același secret, nu pe mock.\n");
   return secret;
 }
 
 async function main() {
   const secret = readSecret();
+  const festivals = await loadFestivals();
   await rm(OUT_DIR, { recursive: true, force: true });
 
   const records: TicketRecord[] = [];
 
-  for (const fest of FESTIVALS) {
+  for (const fest of festivals) {
     const dir = path.join(OUT_DIR, fest.id);
     await mkdir(dir, { recursive: true });
+
+    for (const p of DEMO_PERSONAS.filter((x) => x.f === fest.id)) {
+      const ticket = encodeTicket({ f: p.f, bd: p.bd, tid: p.tid }, secret);
+      records.push(await saveTicket(dir, fest, p.tid, `Demo: ${p.label}`, p.bd, ageOn(p.bd, fest.startsOn), ticket, "OK"));
+    }
 
     let n = 0;
     for (const spec of TICKET_SPECS) {
@@ -182,10 +213,15 @@ async function main() {
   await writeFile(path.join(OUT_DIR, "tickets.json"), JSON.stringify(records, null, 2) + "\n");
   await writeFile(path.join(OUT_DIR, "index.html"), await renderHtml(records));
 
+  // Biletele pentru butonul „Bilet demo” din onboarding (citite de Onboarding.tsx).
+  const demo = DEMO_PERSONAS.map((p) => ({ label: p.label, ticket: encodeTicket({ f: p.f, bd: p.bd, tid: p.tid }, secret) }));
+  await writeFile(DEMO_TICKETS_FILE, JSON.stringify(demo, null, 2) + "\n");
+
   console.table(
     records.map((r) => ({ bilet: r.tid, festival: r.festival, "data nașterii": r.birthDate, vârstă: r.ageAtFestival, grupă: r.expectedGroup, rezultat: r.expectedResult, descriere: r.label })),
   );
   console.log(`\n${records.length} bilete în ${path.relative(process.cwd(), OUT_DIR)}${path.sep}`);
+  console.log(`Biletele pentru „Bilet demo” au fost scrise în ${path.relative(process.cwd(), DEMO_TICKETS_FILE)}.`);
   console.log(`Deschide ${path.join("tickets", "index.html")} în browser și scanează QR-urile cu telefonul.`);
 }
 
