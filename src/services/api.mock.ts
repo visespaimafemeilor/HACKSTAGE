@@ -7,6 +7,7 @@ import { teamMock } from '../features/team/api.mock.team'
 import { userMock } from '../features/user/api.mock.user'
 import { chatMock } from '../features/team/api.mock.chat'
 import { friendsMock } from '../features/team/api.mock.friends'
+import { dmMock } from '../features/team/api.mock.dm'
 import type { Api } from './api'
 
 export const mockApi: Api = {
@@ -15,5 +16,6 @@ export const mockApi: Api = {
   ...teamMock,
   ...chatMock,
   ...friendsMock,
+  ...dmMock,
   ...battleMock,
 }

@@ -5,7 +5,7 @@
 --
 -- Acoperă: profilul se vede doar în echipa ta, fără vârstă și cod de prieten; cererea merge doar către
 -- colegi; prietenia apare doar la acceptare; cereri reciproce = prieteni; refuzul nu se anunță și nu se
--- poate insista; prietenia rămâne după ieșirea din echipă; clientul nu atinge tabelul direct; anon refuzat.
+-- poate insista; prietenia (și profilul, ca prieten) rămâne după ieșirea din echipă; clientul nu atinge tabelul direct; anon refuzat.
 
 \set QUIET on
 begin;
@@ -122,13 +122,15 @@ select pg_temp.assert(pg_temp.as_user(:ana, format('public.send_friend_request(%
 
 -- ─── după ieșirea din echipă ─────────────────────────────────────────────
 delete from public.team_members where user_id = :bia;
-select pg_temp.assert(pg_temp.as_user(:ana, format('public.get_teammate_profile(%L)', :bia)) = 'FORBIDDEN',
-  'după ce Bia iese din echipă, profilul ei nu se mai vede');
 select pg_temp.assert(pg_temp.as_user(:ana, 'public.get_friends()')::jsonb @> '[{"display_name":"Bia"}]'::jsonb,
-  'prietenia rămâne');
+  'prietenia rămâne după ce Bia iese din echipă');
+select pg_temp.assert(pg_temp.as_user(:ana, format('public.get_teammate_profile(%L)', :bia))::jsonb->>'friend_status' = 'friends',
+  'profilul Biei se vede în continuare, ca prietenă');
 select pg_temp.as_user(:ana, format('public.remove_friend(%L)', :bia));
 select pg_temp.assert(pg_temp.as_user(:ana, 'public.get_friends()')::jsonb @> '[{"display_name":"Bia"}]'::jsonb = false,
   'remove_friend o scoate');
+select pg_temp.assert(pg_temp.as_user(:ana, format('public.get_teammate_profile(%L)', :bia)) = 'FORBIDDEN',
+  'fără echipă comună și fără prietenie, profilul nu se mai vede');
 
 -- ─── acces direct și anon ────────────────────────────────────────────────
 select pg_temp.assert(pg_temp.as_user(:ana, '(select count(*) from public.friend_requests)') like '%permission denied%',

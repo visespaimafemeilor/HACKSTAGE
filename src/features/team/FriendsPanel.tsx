@@ -1,12 +1,15 @@
 // Prietenii mei: codul meu, adăugare după cod, lista și (dacă am echipă) invitații în echipă.
 
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Button, ErrorState, ErrorText, inputClass, Section, Skeleton } from '../../components/ui'
 import { Icon } from '../../components/icons'
 import { api } from '../../services/api'
-import { TEAM_MAX, type Friend, type FriendRequest, type Profile, type Team } from '../../types'
+import { TEAM_MAX, type Friend, type FriendRequest, type Profile, type Team, type TeamMember } from '../../types'
 import { Avatar } from '../user/Avatar'
 import { demoFriendCodes } from './data/bots'
+import { ReportSheet } from './ReportSheet'
+import { TeammateSheet } from './TeammateSheet'
 
 const SHOW_DEMO_CODES = import.meta.env.VITE_USE_MOCKS !== 'false'
 /** cererile de prietenie de la colegi: verificăm des, ca să apară repede */
@@ -22,6 +25,9 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [requests, setRequests] = useState<FriendRequest[]>([])
+  const [viewing, setViewing] = useState<TeamMember | null>(null)
+  const [reporting, setReporting] = useState<TeamMember | null>(null)
+  const navigate = useNavigate()
 
   const reload = useCallback(
     () =>
@@ -107,6 +113,13 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
     } finally {
       setBusy(null)
     }
+  }
+
+  async function report(m: TeamMember, reason: string) {
+    await api.reportUser(m.user_id, reason)
+    await api.removeFriend(m.user_id)
+    setReporting(null)
+    await reload()
   }
 
   async function copy() {
@@ -244,16 +257,36 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
               const member = !!team?.members.some((m) => m.user_id === f.user_id)
               const invited = !!team?.pending_invites.some((p) => p.user_id === f.user_id)
               return (
-                <li key={f.user_id} className="flex min-h-14 items-center gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold" aria-hidden>
-                    {f.display_name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{f.display_name}</span>
-                    <span className="block text-xs text-muted">
-                      {member ? 'în echipa ta' : invited ? 'invitat, încă n-a răspuns' : f.in_team ? 'are deja echipă' : 'fără echipă'}
+                <li key={f.user_id} className="flex min-h-14 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setViewing({ user_id: f.user_id, display_name: f.display_name })}
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left hover:text-accent-ink"
+                    aria-label={`Profilul lui ${f.display_name}`}
+                  >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold" aria-hidden>
+                      {f.display_name.slice(0, 1).toUpperCase()}
                     </span>
-                  </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{f.display_name}</span>
+                      <span className="block text-xs text-muted">
+                        {member ? 'în echipa ta' : invited ? 'invitat, încă n-a răspuns' : f.in_team ? 'are deja echipă' : 'fără echipă'}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/friends/${f.user_id}`)}
+                    className="relative inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line px-3.5 text-sm font-medium hover:bg-surface-2"
+                    aria-label={f.unread ? `Mesaje cu ${f.display_name}, ${f.unread} necitite` : `Mesaje cu ${f.display_name}`}
+                  >
+                    Mesaj
+                    {!!f.unread && (
+                      <span className="grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1.5 text-[11px] font-semibold tabular-nums text-on-accent" aria-hidden>
+                        {f.unread > 9 ? '9+' : f.unread}
+                      </span>
+                    )}
+                  </button>
                   {team && !member && !invited && !f.in_team && (
                     <Button className="min-h-11 px-4 py-2" disabled={full || !!busy} loading={busy === f.user_id} onClick={() => invite(f)}>
                       Invită
@@ -278,6 +311,28 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
 
         {team && full && <p className="text-xs text-muted">Echipa e plină: {TEAM_MAX} din {TEAM_MAX} locuri ocupate.</p>}
       </div>
+
+      {viewing && (
+        <TeammateSheet
+          member={viewing}
+          onClose={() => {
+            setViewing(null)
+            reload()
+          }}
+          onReport={(m) => {
+            setViewing(null)
+            setReporting(m)
+          }}
+        />
+      )}
+      {reporting && (
+        <ReportSheet
+          member={reporting}
+          note="Îl scoatem și din prietenii tăi."
+          onClose={() => setReporting(null)}
+          onSubmit={report}
+        />
+      )}
     </Section>
   )
 }

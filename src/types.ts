@@ -76,6 +76,8 @@ export interface Friend {
   display_name: string
   /** e deja într-o echipă (a ta sau alta), deci nu poate fi invitat */
   in_team: boolean
+  /** câte mesaje private de la el n-ai citit încă (lipsă = 0) */
+  unread?: number
 }
 
 /** O invitație primită într-o echipă de prieteni. */

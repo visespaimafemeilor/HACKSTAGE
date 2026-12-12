@@ -11,6 +11,8 @@ import festivals from './data/festivals.json'
 import { useSession } from './session'
 import { AGE_GROUP_LABEL } from './ticket'
 import { api } from '../../services/api'
+import { FriendsPanel } from '../team/FriendsPanel'
+import { useTeam } from '../team/useTeam'
 import {
   ARTISTS_MIN,
   DISPLAY_NAME_MAX,
@@ -33,6 +35,8 @@ export function ProfileScreen() {
   const [error, setError] = useState<string | null>(null)
   const [photoBusy, setPhotoBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  // echipa mea, ca din lista de prieteni să poți invita în echipă și de aici
+  const { team } = useTeam()
 
   if (!profile) return null
   const festival = (festivals as Festival[]).find((f) => f.id === profile.festival_id)
@@ -283,6 +287,8 @@ export function ProfileScreen() {
           </Button>
         )}
       </Section>
+
+      <FriendsPanel me={profile} team={team} />
 
       <Section
         title="Ghost mode"

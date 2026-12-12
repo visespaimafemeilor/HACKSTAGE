@@ -1,5 +1,5 @@
 // Profilul colegilor și cererile de prietenie în modul demo, cu aceleași reguli ca pe server
-// (20261212235100_teammate_profiles.sql): profil doar pentru colegii de echipă, prietenie doar la acceptare,
+// (20261212235100_teammate_profiles.sql, 20261212235200_direct_messages.sql): profil pentru colegi și prieteni, prietenie doar la acceptare,
 // cereri reciproce = prieteni, refuzul nu se anunță. Colegii-boți acceptă după câteva secunde, iar unul
 // îți trimite el o cerere la scurt timp după ce intri în echipă, ca să se vadă ambele fluxuri.
 
@@ -75,13 +75,15 @@ export const friendsMock: FriendsApi = {
   async getTeammateProfile(userId) {
     await delay(150)
     const me = requireMe()
-    const { member } = await requireTeammate(me, userId)
+    // ca pe server: profilul se vede pentru colegii de echipă și pentru prieteni
+    const isFriend = !!userId && userId !== me.id && myFriendIds(me.id).includes(userId)
+    const member = isFriend ? null : (await requireTeammate(me, userId)).member
     const p = person(userId)
     const artists = p?.artists ?? []
     const mine = new Set(me.artists.map((a) => a.toLowerCase()))
     return {
       user_id: userId,
-      display_name: p?.display_name ?? member.display_name,
+      display_name: p?.display_name ?? member?.display_name ?? 'Prieten',
       avatar_url: p?.avatar_url ?? null,
       artists,
       common_artists: artists.filter((a) => mine.has(a.toLowerCase())),

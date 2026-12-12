@@ -93,6 +93,10 @@ export interface Api {
   getFriendRequests(): Promise<FriendRequest[]>
   /** Accept = deveniți prieteni; refuz = cererea dispare, fără ca celălalt să afle. */
   respondFriendRequest(userId: string, accept: boolean): Promise<FriendStatus>
+  /** Mesajele private cu un prieten (ultimele 7 zile); le marchează ca citite. FORBIDDEN dacă nu e prieten. */
+  getDirectMessages(friendId: string): Promise<TeamMessage[]>
+  /** Mesaj privat către un prieten; aceleași reguli ca la chatul de echipă. */
+  sendDirectMessage(friendId: string, input: TeamMessageInput): Promise<TeamMessage>
   /** Echipă nouă cu tine ca singur membru; matching-ul nu adaugă străini în ea. */
   createTeam(name: string): Promise<Team>
   /** Invită un prieten în echipa ta; TEAM_FULL dacă membrii + invitațiile ar trece de 6. */

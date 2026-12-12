@@ -1,6 +1,7 @@
 // Test cap-coadă pentru chatul de echipă (Supabase local, funcțiile pornite):
 //   Ana și Bia sunt în aceeași echipă, Cora în alta. Ana ascultă live team_messages: primește mesajul Biei,
 //   dar nu și pe cel al Corei. Cora nu vede nimic din chatul Anei. 14–15: doar mesaje rapide.
+//   Mesaje private: Ana îi scrie Biei (prietene), Bia îl primește live, necitite; Cora nu poate scrie / citi.
 // Rulare: npm run test:chat
 import { createHmac, randomUUID } from 'node:crypto'
 import { execSync } from 'node:child_process'
@@ -76,6 +77,30 @@ const { error: kidText } = await kid.rpc('send_team_message', { p_body: 'salut' 
 check(kidText?.message === 'FORBIDDEN', '14–15: text liber refuzat', kidText)
 const kidPreset = must(await kid.rpc('send_team_message', { p_preset: 'five_min' }))
 check(kidPreset.body === 'Ajung în 5 minute', '14–15: mesaj rapid trimis', kidPreset)
+
+// ─── mesaje private (Ana și Bia sunt prietene; Cora nu le e prietenă) ───────
+const dmGot = []
+await bia.realtime.setAuth((await bia.auth.getSession()).data.session.access_token)
+const dmChannel = bia.channel(`dm-${RUN}`)
+  .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages', filter: `to_user=eq.${await uid(bia)}` }, (p) => dmGot.push(p.new))
+await new Promise((resolve, reject) => {
+  dmChannel.subscribe((s) => (s === 'SUBSCRIBED' ? resolve() : s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' ? reject(new Error(s)) : null))
+})
+await sleep(3000)
+const dm = must(await ana.rpc('send_direct_message', { p_to: await uid(bia), p_body: 'Ne vedem la scenă după concert?' }))
+check(dm.is_me && dm.body === 'Ne vedem la scenă după concert?', 'Ana îi scrie privat Biei')
+for (let i = 0; i < 20 && !dmGot.length; i++) await sleep(250)
+check(dmGot.length === 1 && dmGot[0].body === 'Ne vedem la scenă după concert?', 'Bia primește mesajul privat live', dmGot)
+const biaFriends = must(await bia.rpc('get_friends'))
+check(biaFriends.find((f) => f.display_name === 'Ana')?.unread === 1, 'Bia are 1 mesaj necitit de la Ana', biaFriends)
+const conv = must(await bia.rpc('get_direct_messages', { p_friend: await uid(ana) }))
+check(conv.length === 1 && conv[0].display_name === 'Ana' && !conv[0].is_me, 'Bia vede conversația', conv)
+check(must(await bia.rpc('get_friends')).find((f) => f.display_name === 'Ana')?.unread === 0, 'după citire, 0 necitite')
+const { error: eCora } = await cora.rpc('send_direct_message', { p_to: await uid(ana), p_body: 'hei' })
+check(eCora?.message === 'FORBIDDEN', 'Cora nu-i poate scrie Anei (nu sunt prietene)', eCora)
+const coraSees = must(await cora.from('direct_messages').select('id'))
+check(coraSees.length === 0, 'Cora nu vede mesajele private ale altora', coraSees)
+await bia.removeChannel(dmChannel)
 
 const anon = createClient(URL, ANON, { auth: { persistSession: false } })
 const { error: eAnon } = await anon.rpc('get_team_messages')

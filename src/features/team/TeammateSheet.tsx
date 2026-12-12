@@ -2,6 +2,7 @@
 // butonul de prietenie. Datele vin doar de la get_teammate_profile, deci doar colegii din echipa ta.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Button, ErrorText, Skeleton } from '../../components/ui'
 import { api } from '../../services/api'
 import type { ProfileAbout, TeamMember, TeammateProfile } from '../../types'
@@ -34,13 +35,17 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Ceva n-a me
 
 export function TeammateSheet({
   member,
+  inChat = false,
   onClose,
   onReport,
 }: {
   member: TeamMember
+  /** deschis din conversația privată cu el: fără butonul „Trimite mesaj” */
+  inChat?: boolean
   onClose: () => void
   onReport: (member: TeamMember) => void
 }) {
+  const navigate = useNavigate()
   const [profile, setProfile] = useState<TeammateProfile | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -111,7 +116,7 @@ export function TeammateSheet({
         <div className="flex items-center gap-4 px-5 pt-5">
           <Avatar name={name} url={profile?.avatar_url} size={64} />
           <div className="min-w-0 flex-1">
-            <p className="eyebrow">Coleg de echipă</p>
+            <p className="eyebrow">{profile?.friend_status === 'friends' ? 'Prieten pe QueueUp' : 'Coleg de echipă'}</p>
             <h2 id="teammate-title" className="truncate text-2xl font-semibold tracking-tight">
               {name}
             </h2>
@@ -135,6 +140,11 @@ export function TeammateSheet({
           {profile && (
             <>
               <FriendAction profile={profile} busy={busy} act={act} />
+              {profile.friend_status === 'friends' && !inChat && (
+                <Button variant="secondary" onClick={() => navigate(`/friends/${profile.user_id}`)}>
+                  Trimite mesaj
+                </Button>
+              )}
               <ErrorText>{error}</ErrorText>
 
               <section aria-labelledby="tm-artists">

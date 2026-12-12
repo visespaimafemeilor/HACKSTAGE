@@ -18,7 +18,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
-export type LiveTable = 'teams' | 'team_members' | 'battles' | 'team_messages'
+export type LiveTable = 'teams' | 'team_members' | 'battles' | 'team_messages' | 'direct_messages'
 /** '*' = INSERT + UPDATE (niciodată DELETE) */
 export type LiveEvent = 'INSERT' | 'UPDATE' | '*'
 
