@@ -8,7 +8,8 @@ import type { PixelTuple } from '../../lib/mapCoords'
 import { hashString } from '../../lib/rng'
 import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type Profile, type Team, type TeamMarker } from '../../types'
+import { ApiError, type PlayerMarker, type Profile, type Team, type TeamMarker } from '../../types'
+import { friendCode } from '../team/data/bots'
 import userArtists from '../user/data/artists.json'
 import { currentProfile } from '../user/api.mock.user'
 import {
@@ -16,7 +17,7 @@ import {
   type MockTeam,
 } from './mock/world'
 
-export type MapApi = Pick<Api, 'joinQueue' | 'getQueueDensity' | 'getTeamMarkers'>
+export type MapApi = Pick<Api, 'joinQueue' | 'getQueueDensity' | 'getTeamMarkers' | 'getPlayerMarkers'>
 
 const MAX_TEAM = 6
 const STATE_KEY = 'qu.map.mock'
@@ -111,6 +112,28 @@ export const mapMock: MapApi = {
       out.push({ team_id: t.id, name: t.name, color: t.color, x, y, size: visible.length })
     }
     return out
+  },
+
+  /**
+   * Jucătorii solo: oamenii (aici, boții) fără echipă din grupa ta, fără ghost, niciodată 14–15.
+   * Poziția e anchor-ul cozii, nu punctul exact, iar în loc de nume primesc un alias (codul de prieten).
+   */
+  async getPlayerMarkers() {
+    await latency()
+    const p = currentProfile()
+    if (!p || p.age_group === '14_15' || p.festival_id !== festival.id) return []
+    const mine = new Set(p.artists)
+    const out: PlayerMarker[] = []
+    for (const b of world.bots) {
+      if (b.team_id || b.is_ghost || b.age_group !== p.age_group) continue
+      const q = queues.find((qq) => qq.id === b.queue_id)
+      if (!q) continue
+      out.push({
+        user_id: b.id, alias: friendCode(b.id), queue_id: q.id, x: q.anchor[0], y: q.anchor[1],
+        common: b.artists.filter((a) => mine.has(a)).length,
+      })
+    }
+    return out.sort((a, b) => b.common - a.common || a.alias.localeCompare(b.alias))
   },
 }
 

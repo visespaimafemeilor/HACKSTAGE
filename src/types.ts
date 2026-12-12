@@ -83,7 +83,26 @@ export interface TeamMarker {
   size: number
 }
 
+/**
+ * Un jucător fără echipă, pe hartă. Poziția NU e cea exactă: e centrul (anchor-ul) cozii în care stă,
+ * ca regula „fără poziții exacte” din plan să rămână valabilă. Apar doar jucători din festivalul și
+ * grupa ta, fără ghost mode, niciodată de 14–15 ani. Numele nu se arată (îl vede doar echipa), deci
+ * jucătorul apare cu un alias (codul lui de prieten, ex. QU-7K3F).
+ */
+export interface PlayerMarker {
+  user_id: string
+  alias: string
+  queue_id: string
+  x: number
+  y: number
+  /** câți artiști aveți în comun */
+  common: number
+}
+
 export type BattleStatus = 'pending' | 'active' | 'finished' | 'declined'
+
+/** 'team' = echipă contra echipă; 'solo' = 1 vs 1, iar team_a / team_b / winner sunt id-uri de jucători. */
+export type BattleMode = 'team' | 'solo'
 
 export interface Battle {
   id: string
@@ -97,6 +116,8 @@ export interface Battle {
   score_b: number
   winner: string | null
   last_reveal: { idx: number; correct: number } | null
+  /** lipsă = 'team' (battle-urile vechi) */
+  mode?: BattleMode
 }
 
 /** Întrebarea curentă, fără câmpul correct. */
