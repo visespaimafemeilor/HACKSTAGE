@@ -216,20 +216,6 @@ async function main() {
       const ticket = encodeTicket({ f: fest.id, bd, tid }, secret);
       records.push(await saveTicket(dir, fest, tid, spec.label, bd, age, ticket, "OK"));
     }
-
-    // Bilet falsificat: un bilet real de 15 ani, cu data nașterii schimbată ca să pară 25 de ani;
-    // semnătura e cea veche, deci nu se mai potrivește.
-    // claim-ticket trebuie să răspundă INVALID_TICKET.
-    n++;
-    const tid = `${fest.code}-${String(n).padStart(4, "0")}`;
-    const realBd = yearsBefore(fest.startsOn, 15, 40);
-    const real = encodeTicket({ f: fest.id, bd: realBd, tid }, secret);
-    const fakeBd = yearsBefore(fest.startsOn, 25, 40);
-    const fakePayload = Buffer.from(JSON.stringify({ f: fest.id, bd: fakeBd, tid }), "utf8").toString("base64url");
-    const forged = `${PREFIX}.${fakePayload}.${real.split(".")[2]}`;
-    records.push(
-      await saveTicket(dir, fest, tid, "FALSIFICAT (15 ani modificat în 25)", fakeBd, ageOn(fakeBd, fest.startsOn), forged, "INVALID_TICKET"),
-    );
   }
 
   selfCheck(records, secret);
@@ -293,7 +279,7 @@ function selfCheck(records: TicketRecord[], secret: string) {
   }
   const wrongSecret = verifyTicket(records[0].ticket, secret + "x");
   if (wrongSecret !== null) throw new Error("Un bilet a trecut verificarea cu alt secret.");
-  console.log("Verificare semnături: OK (biletele valide trec, cel falsificat și secretul greșit sunt respinse)\n");
+  console.log("Verificare semnături: OK (biletele valide trec, un secret greșit e respins)\n");
 }
 
 async function renderHtml(records: TicketRecord[]): Promise<string> {

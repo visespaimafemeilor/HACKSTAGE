@@ -83,8 +83,8 @@ npm run tickets
 - scrie biletele din butonul „Bilet demo” în `src/features/user/data/demo-tickets.json`;
 - face câte un QR pentru fiecare bilet în `tickets/` (ignorat de git): deschide `tickets/index.html`
   pe laptop și scanează cu telefonul. Pe lângă personajele demo există bilete pentru fiecare vârstă,
-  cazuri la limită (18 ani a doua zi / fix în prima zi), un bilet sub 14 ani și unul falsificat
-  (cardurile roșii trebuie respinse).
+  cazuri la limită (18 ani a doua zi / fix în prima zi) și un bilet sub 14 ani
+  (cardul roșu trebuie respins).
 
 Fără `TICKET_SECRET` în `.env`, biletele se semnează cu secretul mock-ului. Pentru backend-ul real pune în
 `.env` același `TICKET_SECRET` ca în Edge Function `claim-ticket` și rulează din nou comanda.
