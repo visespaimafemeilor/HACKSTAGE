@@ -8,8 +8,10 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      // „prompt”: noi decidem când se reîncarcă (src/lib/pwaUpdate.ts), ca să nu întrerupem un battle
-      registerType: 'prompt',
+      // „autoUpdate”: service worker-ul nou intră singur (skipWaiting + clientsClaim), și pe telefoanele cu o
+      // versiune veche a aplicației. Doar reîncărcarea paginii o alegem noi (src/lib/pwaUpdate.ts), ca să nu
+      // întrerupem un battle. Cu „prompt”, versiunile vechi rămâneau blocate: nu știau să-l lase să intre.
+      registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
         name: 'QueueUp',

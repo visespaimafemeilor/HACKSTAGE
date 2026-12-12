@@ -1,10 +1,12 @@
-// Actualizarea aplicației instalate (PWA). Fără asta, telefonul arată versiunea veche până la a doua
-// redeschidere: service worker-ul nou se descarcă în fundal, dar pagina rămâne pe cel vechi.
+// Actualizarea aplicației instalate (PWA).
 //
-// Acum: verificăm dacă e o versiune nouă la pornire, la fiecare minut și când aplicația revine în față.
-// Când e una, o aplicăm (reîncărcare) imediat, cu excepția ecranelor unde o reîncărcare ar strica ceva:
-// un battle în desfășurare sau onboarding-ul pe jumătate completat. Acolo așteptăm până pleci de pe
-// ecran sau până aplicația trece în fundal.
+// Service worker-ul nou intră singur imediat ce e descărcat (registerType „autoUpdate” în vite.config.ts),
+// deci și telefoanele cu o versiune veche a aplicației îl primesc. Pagina deschisă rulează însă tot codul
+// vechi până la o reîncărcare; pe aceea o alegem noi:
+//   - verificăm dacă e o versiune nouă la pornire, la fiecare minut și când aplicația revine în față;
+//   - când e una, reîncărcăm imediat, cu excepția ecranelor unde o reîncărcare ar strica ceva: un battle
+//     în desfășurare sau onboarding-ul pe jumătate completat. Acolo așteptăm până pleci de pe ecran sau
+//     până aplicația trece în fundal.
 
 import { registerSW } from 'virtual:pwa-register'
 
@@ -21,9 +23,10 @@ export function startPwaUpdates() {
   if (import.meta.env.DEV || !('serviceWorker' in navigator)) return
 
   let waiting = false
-  const applyUpdate = registerSW({
+  registerSW({
     immediate: true,
-    onNeedRefresh() {
+    // service worker-ul nou a intrat; fără acest callback, biblioteca ar reîncărca pagina pe loc
+    onNeedReload() {
       waiting = true
       applyWhenIdle()
     },
@@ -43,7 +46,7 @@ export function startPwaUpdates() {
     if (!waiting) return
     if (document.visibilityState === 'hidden' || !isBusyPath(location.pathname)) {
       waiting = false
-      void applyUpdate(true)
+      location.reload()
     }
   }
 
