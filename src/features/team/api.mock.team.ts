@@ -154,6 +154,14 @@ function candidates(me: Profile, queueId: string, exclude: Set<string>): Profile
   ).sort((x, y) => jaccard(y.artists, me.artists) - jaccard(x.artists, me.artists))
 }
 
+/** Folosit de mock-ul de battle: la finalul battle-ului, scorul se adaugă în teams.score. */
+export function addTeamScore(points: number) {
+  const me = currentProfile()
+  const team = me && loadTeams()[me.id]
+  if (!me || !team) return
+  saveMyTeam(me.id, { ...team, score: team.score + points })
+}
+
 // ── implementarea contractului ───────────────────────────────────────────
 
 export const teamMock: TeamApi = {
