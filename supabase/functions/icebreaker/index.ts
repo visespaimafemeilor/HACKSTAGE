@@ -3,20 +3,19 @@
 // response: {"text": "..."}
 // erori   : 401 UNAUTHENTICATED, 403 FORBIDDEN (nu ești în echipă), 400 BAD_INPUT
 //
-// Fără ANTHROPIC_API_KEY sau dacă LLM-ul nu răspunde în 6 s, se folosește un template.
+// Furnizorul: GEMINI_API_KEY (Gemini) sau ANTHROPIC_API_KEY (Claude), vezi providerFromEnv.
+// Fără cheie sau dacă LLM-ul nu răspunde în 6 s, se folosește un template.
 
-import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { apiError, corsHeaders, json } from '../_shared/http.ts'
-import { generateIcebreaker, type AgeGroup } from '../_shared/icebreaker.ts'
+import { generateIcebreaker, providerFromEnv, type AgeGroup } from '../_shared/icebreaker.ts'
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
 })
 
-const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
-const anthropic = apiKey ? new Anthropic({ apiKey }) : null
-if (!anthropic) console.warn('icebreaker: ANTHROPIC_API_KEY lipsește, folosesc doar template-uri')
+const llm = providerFromEnv((name) => Deno.env.get(name))
+console.log(llm ? `icebreaker: furnizor ${llm.kind}${llm.kind === 'gemini' ? ` (${llm.model})` : ''}` : 'icebreaker: nicio cheie LLM, folosesc doar template-uri')
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -63,7 +62,7 @@ Deno.serve(async (req) => {
     artists: (artists as string[] | null) ?? [],
     ageGroup: team.age_group as AgeGroup,
     seed: teamId,
-    client: anthropic,
+    llm,
   })
   console.log(`icebreaker ${teamId}: ${result.source}${result.reason ? ` (${result.reason})` : ''}`)
 

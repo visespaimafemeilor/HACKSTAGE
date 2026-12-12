@@ -3,6 +3,7 @@
 // nepotrivit, se folosește un template. Rulează în Edge Function (Deno) și în testele Node.
 
 import Anthropic from '@anthropic-ai/sdk'
+import { GoogleGenAI } from '@google/genai'
 
 export type AgeGroup = '14_15' | '16_17' | '18_plus'
 
@@ -14,7 +15,31 @@ export interface IcebreakerResult {
 }
 
 export const LLM_TIMEOUT_MS = 6000
-export const MODEL = 'claude-opus-5-5'
+export const CLAUDE_MODEL = 'claude-opus-5-5'
+/** Se poate schimba din GEMINI_MODEL. */
+export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest'
+
+/** Furnizorul LLM: Gemini (are nivel gratuit) sau Claude. */
+export type LlmProvider =
+  | { kind: 'claude'; client: Anthropic }
+  | { kind: 'gemini'; client: GoogleGenAI; model: string }
+
+/**
+ * Alege furnizorul din variabilele de mediu:
+ *   LLM_PROVIDER=gemini|claude (opțional), GEMINI_API_KEY, GEMINI_MODEL, ANTHROPIC_API_KEY.
+ * Fără LLM_PROVIDER: Gemini dacă există cheia, altfel Claude. Fără nicio cheie: null (doar template-uri).
+ */
+export function providerFromEnv(get: (name: string) => string | undefined): LlmProvider | null {
+  const gemini = get('GEMINI_API_KEY')
+  const claude = get('ANTHROPIC_API_KEY')
+  const wanted = get('LLM_PROVIDER')?.toLowerCase()
+  const useGemini = wanted === 'gemini' || (wanted !== 'claude' && !!gemini)
+  if (useGemini && gemini) {
+    return { kind: 'gemini', client: new GoogleGenAI({ apiKey: gemini }), model: get('GEMINI_MODEL') || DEFAULT_GEMINI_MODEL }
+  }
+  if (!useGemini && claude) return { kind: 'claude', client: new Anthropic({ apiKey: claude }) }
+  return null
+}
 
 // ─── template-uri de rezervă ─────────────────────────────────────────────
 // {a} și {b} sunt înlocuiți cu artiști comuni. Cele fără placeholder merg și fără artiști.
@@ -129,12 +154,80 @@ function cleanOutput(text: string): string {
     .trim()
 }
 
+// ─── apelurile către LLM ─────────────────────────────────────────────────
+type LlmOutcome = { status: 'ok'; text: string } | { status: 'refusal' | 'timeout' | 'error' }
+
+async function callClaude(client: Anthropic, system: string, user: string, timeoutMs: number): Promise<LlmOutcome> {
+  let response: Anthropic.Beta.BetaMessage
+  try {
+    response = await client.beta.messages.create(
+      {
+        model: CLAUDE_MODEL,
+        max_tokens: 1024,
+        // Gândire adaptivă (implicită pe acest model), la efort mic: textul e scurt și trebuie să vină repede.
+        output_config: { effort: 'low' },
+        // Dacă modelul refuză din motive de siguranță, API-ul încearcă automat alt model.
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        system,
+        messages: [{ role: 'user', content: user }],
+      },
+      { timeout: timeoutMs, maxRetries: 0 },
+    )
+  } catch (e) {
+    if (e instanceof Anthropic.APIConnectionTimeoutError) return { status: 'timeout' }
+    console.error('icebreaker: apel Claude eșuat', e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e)
+    return { status: 'error' }
+  }
+  if (response.stop_reason === 'refusal') return { status: 'refusal' }
+  const text = response.content
+    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+    .map((b) => b.text)
+    .join(' ')
+  return { status: 'ok', text }
+}
+
+const GEMINI_BLOCKED = new Set(['SAFETY', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII', 'RECITATION'])
+
+async function callGemini(
+  client: GoogleGenAI,
+  model: string,
+  system: string,
+  user: string,
+  timeoutMs: number,
+): Promise<LlmOutcome> {
+  // ceasul nostru: oprim cererea după timeoutMs, indiferent ce face SDK-ul
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await client.models.generateContent({
+      model,
+      contents: user,
+      config: {
+        systemInstruction: system,
+        abortSignal: controller.signal,
+        httpOptions: { timeout: timeoutMs, retryOptions: { attempts: 1 } },
+      },
+    })
+    if (response.promptFeedback?.blockReason) return { status: 'refusal' }
+    const reason = response.candidates?.[0]?.finishReason
+    if (reason && GEMINI_BLOCKED.has(String(reason))) return { status: 'refusal' }
+    return { status: 'ok', text: response.text ?? '' }
+  } catch (e) {
+    if (controller.signal.aborted) return { status: 'timeout' }
+    console.error('icebreaker: apel Gemini eșuat', e instanceof Error ? e.message : e)
+    return { status: 'error' }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 // ─── generare ────────────────────────────────────────────────────────────
 export async function generateIcebreaker(opts: {
   artists: string[]
   ageGroup: AgeGroup
   seed: string
-  client: Anthropic | null
+  llm: LlmProvider | null
   timeoutMs?: number
 }): Promise<IcebreakerResult> {
   const artists = sanitizeArtists(opts.artists)
@@ -145,43 +238,22 @@ export async function generateIcebreaker(opts: {
   })
 
   if (artists.length === 0) return fallback('no_artists')
-  if (!opts.client) return fallback('no_client')
+  if (!opts.llm) return fallback('no_client')
 
-  let response: Anthropic.Beta.BetaMessage
-  try {
-    response = await opts.client.beta.messages.create(
-      {
-        model: MODEL,
-        max_tokens: 1024,
-        // Gândire adaptivă (implicită pe acest model), la efort mic: textul e scurt și trebuie să vină repede.
-        output_config: { effort: 'low' },
-        // Dacă modelul refuză din motive de siguranță, API-ul încearcă automat alt model.
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        system: buildSystemPrompt(opts.ageGroup),
-        messages: [
-          {
-            role: 'user',
-            content: `Artiștii comuni ai echipei (doar nume):\n${JSON.stringify(artists)}`,
-          },
-        ],
-      },
-      { timeout: opts.timeoutMs ?? LLM_TIMEOUT_MS, maxRetries: 0 },
-    )
-  } catch (e) {
-    if (e instanceof Anthropic.APIConnectionTimeoutError) return fallback('timeout')
-    console.error('icebreaker: apel LLM eșuat', e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e)
-    return fallback('api_error')
-  }
+  const system = buildSystemPrompt(opts.ageGroup)
+  const user = `Artiștii comuni ai echipei (doar nume):\n${JSON.stringify(artists)}`
+  const timeoutMs = opts.timeoutMs ?? LLM_TIMEOUT_MS
 
-  if (response.stop_reason === 'refusal') return fallback('refusal')
+  const outcome =
+    opts.llm.kind === 'gemini'
+      ? await callGemini(opts.llm.client, opts.llm.model, system, user, timeoutMs)
+      : await callClaude(opts.llm.client, system, user, timeoutMs)
 
-  const text = cleanOutput(
-    response.content
-      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
-      .map((b) => b.text)
-      .join(' '),
-  )
+  if (outcome.status === 'timeout') return fallback('timeout')
+  if (outcome.status === 'refusal') return fallback('refusal')
+  if (outcome.status === 'error') return fallback('api_error')
+
+  const text = cleanOutput(outcome.text)
   if (!isAcceptable(text)) return fallback('rejected')
   return { text, source: 'llm' }
 }
