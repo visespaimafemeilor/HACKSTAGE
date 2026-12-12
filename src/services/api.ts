@@ -21,6 +21,8 @@ import type {
   TeamInvite,
   TeamMatchProposal,
   NearbyTeam,
+  TeamMessage,
+  TeamMessageInput,
   TeamMarker,
   PlayerMarker,
 } from '../types'
@@ -63,6 +65,10 @@ export interface Api {
   /** Acceptarea întoarce Team doar când grupul este complet; null înseamnă încă în așteptare/refuzat. */
   respondMatchProposal(proposalId: string, accept: boolean): Promise<Team | null>
   getMyTeam(): Promise<Team | null>
+  /** Chatul echipei mele: ultimele 100 de mesaje din 24 de ore, de la cel mai vechi; [] fără echipă. */
+  getTeamMessages(): Promise<TeamMessage[]>
+  /** Trimite în chatul echipei. La 14–15 ani doar mesaje rapide. */
+  sendTeamMessage(input: TeamMessageInput): Promise<TeamMessage>
   leaveTeam(): Promise<void>
   /** Redenumește echipa curentă pentru toți membrii ei. */
   renameTeam(name: string): Promise<Team>

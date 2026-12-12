@@ -103,6 +103,21 @@ export interface TeamMatchProposal {
   members: TeamMatchProposalMember[]
 }
 
+/** Un mesaj din chatul echipei (se păstrează 24 de ore). */
+export interface TeamMessage {
+  id: string
+  user_id: string
+  display_name: string
+  body: string
+  /** cheia mesajului rapid, dacă e unul (vezi src/features/team/chat.ts) */
+  preset: string | null
+  created_at: string
+  is_me: boolean
+}
+
+/** Ce trimiți: text liber (16+) sau un mesaj rapid. */
+export type TeamMessageInput = { body: string; preset?: never } | { preset: string; body?: never }
+
 /** O echipă din jur în care poți cere să intri (din festivalul și grupa ta, cu loc liber, fără ghost). */
 export interface NearbyTeam {
   team_id: string

@@ -5,11 +5,13 @@ import { battleMock } from '../features/battle/api.mock.battle'
 import { mapMock } from '../features/map/api.mock.map'
 import { teamMock } from '../features/team/api.mock.team'
 import { userMock } from '../features/user/api.mock.user'
+import { chatMock } from '../features/team/api.mock.chat'
 import type { Api } from './api'
 
 export const mockApi: Api = {
   ...userMock,
   ...mapMock,
   ...teamMock,
+  ...chatMock,
   ...battleMock,
 }

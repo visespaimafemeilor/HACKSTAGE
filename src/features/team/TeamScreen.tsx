@@ -21,6 +21,7 @@ import {
 import { useSession } from '../user/session'
 import { AGE_GROUP_LABEL } from '../user/ticket'
 import { FriendsPanel } from './FriendsPanel'
+import { TeamChat } from './TeamChat'
 import { useTeam } from './useTeam'
 
 const HIDDEN_KEY = 'qu.hidden' // utilizatorii raportați: ascunși doar în interfață (regulă soft)
@@ -552,6 +553,8 @@ function TeamView({
           </div>
         )}
       </section>
+
+      <TeamChat team={team} me={me} hidden={hidden} onReport={setReporting} />
 
       <Section title="Artiști comuni" description="Ascultați de cel puțin doi membri din echipă.">
         {team.common_artists.length ? (
