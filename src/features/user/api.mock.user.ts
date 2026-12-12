@@ -1,3 +1,4 @@
+import { uuid } from '../../lib/uuid'
 // Mock pentru partea de utilizator: oglinda Edge Function claim-ticket + update profil.
 // Starea stă în localStorage.
 
@@ -95,7 +96,7 @@ export const userMock: UserApi = {
     const profile: Profile = existing
       ? { ...existing, display_name: name, artists: list }
       : {
-          id: crypto.randomUUID(),
+          id: uuid(),
           display_name: name,
           age_group,
           festival_id: festival.id,

@@ -1,3 +1,4 @@
+import { uuid } from '../../lib/uuid'
 // Mock pentru echipe (FE-07): echipa mea, icebreaker, raportare, prieteni și invitații.
 // „Găsește echipă” folosește matching-ul din lumea hărții (findTeamInMapWorld din features/map),
 // ca boții, cozile și markerele să fie aceleași pe hartă și în echipă.
@@ -392,7 +393,7 @@ export const teamMock: TeamApi = {
     }
     const team = withMembers(
       {
-        id: crypto.randomUUID(),
+        id: uuid(),
         name: clean,
         color: randomOf(TEAM_COLORS),
         queue_id: myQueue(),

@@ -1,3 +1,4 @@
+import { uuid } from '../../lib/uuid'
 // Sesiunea pe Supabase, minimă: utilizator anonim + profil prin Edge Function claim-ticket.
 // Adăugat pentru ca harta să meargă cu VITE_USE_MOCKS=false. BE-08 (user) îl poate înlocui.
 import { FunctionsHttpError } from '@supabase/supabase-js'
@@ -68,7 +69,7 @@ export const userSupabase: UserApi = {
   // întâi fișierul (în folderul tău din bucket), apoi set_avatar verifică și îl leagă de profil
   async setAvatar(image) {
     const uid = await ensureUser()
-    const path = `${uid}/${crypto.randomUUID()}.jpg`
+    const path = `${uid}/${uuid()}.jpg`
     const { error: upErr } = await supabase().storage.from(AVATARS).upload(path, image, { contentType: 'image/jpeg' })
     if (upErr) throw toApiError({ message: 'BAD_INPUT', details: 'Nu am putut încărca poza (max 300 KB, JPEG).' })
     const { data: old, error } = await supabase().rpc('set_avatar', { p_path: path })

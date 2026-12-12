@@ -1,3 +1,4 @@
+import { uuid } from '../../lib/uuid'
 // Mock pentru battle (RT-01), cu adversar simulat. Oglinda Edge Functions battle-challenge,
 // battle-respond, battle_question, submit-answer și battle-next din planul tehnic.
 //
@@ -215,7 +216,7 @@ export const battleMock: BattleApi = {
     }
 
     const battle: StoredBattle = {
-      id: crypto.randomUUID(),
+      id: uuid(),
       team_a: team.id,
       team_b: opponent.team_id,
       status: 'pending',
@@ -257,7 +258,7 @@ export const battleMock: BattleApi = {
     if (busy(mySideIds())) throw new ApiError('BAD_INPUT', 'Ești deja într-un battle în desfășurare.')
 
     const battle: StoredBattle = {
-      id: crypto.randomUUID(),
+      id: uuid(),
       team_a: me.id,
       team_b: opponent.user_id,
       mode: 'solo',
