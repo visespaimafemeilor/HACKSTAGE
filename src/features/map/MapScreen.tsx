@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { divIcon, type Map as LeafletMap } from 'leaflet';
 import { Marker } from 'react-leaflet';
+import { useNavigate } from 'react-router-dom';
 import FestivalMap from './FestivalMap';
 import QueueLayer, { LEVEL_COLOR, LEVEL_LABEL } from './layers/QueueLayer';
 import TeamLayer from './layers/TeamLayer';
+import PlayerLayer from './layers/PlayerLayer';
 import PoiLayer from './layers/PoiLayer';
 import LayerToggle, { type Layers } from './components/LayerToggle';
 import Sheet from './components/Sheet';
 import Toast, { type ToastMsg } from './components/Toast';
-import { useQueueDensity, useTeamMarkers } from './hooks';
+import { usePlayerMarkers, useQueueDensity, useTeamMarkers } from './hooks';
 import { queueAt } from './queueAt';
 import { errorText } from './errors';
 import { suggestAlternative } from './suggest';
@@ -19,7 +21,9 @@ import { toLatLng, type PixelPoint } from '../../lib/mapCoords';
 import { useSession } from '../user/session';
 import { Button } from '../../components/ui';
 import { ThemeToggle } from '../../components/ThemeProvider';
-import type { Team } from '../../types';
+import type { PlayerMarker, Team } from '../../types';
+import { startSoloBattle } from '../battle/currentBattle';
+import { Avatar } from '../user/Avatar';
 
 const meIcon = divIcon({ html: '<div class="qu-me"></div>', className: 'qu-passthrough', iconSize: [0, 0] });
 const AGE_LABEL = { '14_15': '14–15', '16_17': '16–17', '18_plus': '18+' } as const;
@@ -35,7 +39,10 @@ export default function MapScreen() {
   const [myPos, setMyPos] = useState<{ queue_id: string; x: number; y: number } | null>(null);
   const [joining, setJoining] = useState(false);
   const [myTeam, setMyTeam] = useState<Team | null>(null);
-  const [layers, setLayers] = useState<Layers>({ queues: true, density: true, teams: true, pois: false });
+  const [layers, setLayers] = useState<Layers>({ queues: true, density: true, teams: true, players: true, pois: false });
+  const [player, setPlayer] = useState<PlayerMarker | null>(null);
+  const [challenging, setChallenging] = useState(false);
+  const navigate = useNavigate();
   const [finding, setFinding] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [leaflet, setLeaflet] = useState<LeafletMap | null>(null);
@@ -57,6 +64,7 @@ export default function MapScreen() {
     return m;
   }, [densityList]);
   const { data: teamMarkers, refresh: refreshMarkers } = useTeamMarkers(teamsAllowed);
+  const { data: playerMarkers } = usePlayerMarkers(teamsAllowed);
   const selected = queues.find((q) => q.id === selectedId) ?? null;
   const selDensity = selected ? density.get(selected.id) : undefined;
   const suggestion = selected ? suggestAlternative(selected.id, queues, density) : null;
@@ -98,6 +106,19 @@ export default function MapScreen() {
     }
   };
 
+  /** 1 vs 1 cu un jucător solo de pe hartă: trimite provocarea și deschide ecranul Battle. */
+  const challengePlayer = async () => {
+    if (!player) return;
+    setChallenging(true);
+    try {
+      await startSoloBattle(player);
+      navigate('/battle');
+    } catch (e) {
+      say(errorText(e), 'error');
+      setChallenging(false);
+    }
+  };
+
   /** Sugestia Waze: centrează harta pe coada alternativă și îi deschide fișa (fără punct de tap). */
   const goTo = (queueId: string) => {
     const q = queues.find((x) => x.id === queueId);
@@ -113,6 +134,7 @@ export default function MapScreen() {
         {layers.pois && <PoiLayer pois={pois} />}
         <QueueLayer queues={queues} density={density} showOutlines={layers.queues} showDensity={layers.density} selectedId={selectedId} />
         {teamsAllowed && layers.teams && teamMarkers && <TeamLayer markers={teamMarkers} queues={queues} myTeamId={myTeam?.id ?? null} />}
+        {teamsAllowed && layers.players && playerMarkers && <PlayerLayer players={playerMarkers} queues={queues} onSelect={setPlayer} />}
         {myPos && <Marker position={toLatLng(myPos)} icon={meIcon} interactive={false} keyboard={false} />}
       </FestivalMap>
 
@@ -167,6 +189,24 @@ export default function MapScreen() {
             {myTeam.common_artists.length > 0 && (
               <p className="text-sm"><span className="font-semibold">Artiști comuni: </span><span className="text-muted">{myTeam.common_artists.slice(0, 5).join(', ')}</span></p>
             )}
+          </div>
+        )}
+      </Sheet>
+
+      <Sheet open={!!player} onClose={() => setPlayer(null)}>
+        {player && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <Avatar name={player.name} url={player.avatar_url} size={56} className="border-[3px] border-accent" />
+              <div className="min-w-0">
+                <h2 className="truncate text-xl font-bold leading-tight">{player.name}</h2>
+                <p className="text-sm text-muted">
+                  Joacă singur la {queues.find((q) => q.id === player.queue_id)?.name ?? 'coadă'}
+                  {player.common > 0 ? ` · ${player.common} ${player.common === 1 ? 'artist comun' : 'artiști comuni'}` : ''}
+                </p>
+              </div>
+            </div>
+            <Button onClick={challengePlayer} loading={challenging} className="w-full">Provoacă la 1 vs 1</Button>
           </div>
         )}
       </Sheet>

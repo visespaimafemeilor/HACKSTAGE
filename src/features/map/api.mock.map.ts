@@ -8,7 +8,7 @@ import type { PixelTuple } from '../../lib/mapCoords'
 import { hashString } from '../../lib/rng'
 import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type Profile, type Team, type TeamMarker } from '../../types'
+import { ApiError, type PlayerMarker, type Profile, type Team, type TeamMarker } from '../../types'
 import userArtists from '../user/data/artists.json'
 import { currentProfile } from '../user/api.mock.user'
 import {
@@ -16,7 +16,7 @@ import {
   type MockTeam,
 } from './mock/world'
 
-export type MapApi = Pick<Api, 'joinQueue' | 'getQueueDensity' | 'getTeamMarkers'>
+export type MapApi = Pick<Api, 'joinQueue' | 'getQueueDensity' | 'getTeamMarkers' | 'getPlayerMarkers'>
 
 const MAX_TEAM = 6
 const STATE_KEY = 'qu.map.mock'
@@ -45,6 +45,20 @@ for (const [userId, teamId] of Object.entries(stored.teamOf)) {
 const persist = () => save(STATE_KEY, stored)
 
 const latency = () => delay(150 + Math.random() * 250)
+
+/**
+ * „Poza” unui bot în mock: un cerc colorat cu un emoji (desenat, nu o poză reală). Doar cam jumătate
+ * dintre boți au una, ca pe hartă să se vadă și jucătorii fără poză (cu inițiala).
+ */
+const BOT_FACES = ['😎', '🦊', '🐼', '🌻', '🎧', '🛹', '🍉', '🦄', '🐸', '🌈']
+const BOT_BG = ['#7c3aed', '#db2777', '#0891b2', '#16a34a', '#ea580c', '#2563eb']
+function botAvatar(id: string): string | null {
+  let h = 0
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  if (h % 2) return null
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="${BOT_BG[h % BOT_BG.length]}"/><text x="32" y="44" font-size="34" text-anchor="middle">${BOT_FACES[(h >>> 3) % BOT_FACES.length]}</text></svg>`
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+}
 
 function me(): Profile {
   const p = currentProfile()
@@ -111,6 +125,28 @@ export const mapMock: MapApi = {
       out.push({ team_id: t.id, name: t.name, color: t.color, x, y, size: visible.length })
     }
     return out
+  },
+
+  /**
+   * Jucătorii solo: oamenii (aici, boții) fără echipă din grupa ta, fără ghost, niciodată 14–15.
+   * Poziția e anchor-ul cozii, nu punctul exact, iar în loc de nume primesc un alias (codul de prieten).
+   */
+  async getPlayerMarkers() {
+    await latency()
+    const p = currentProfile()
+    if (!p || p.age_group === '14_15' || p.festival_id !== festival.id) return []
+    const mine = new Set(p.artists)
+    const out: PlayerMarker[] = []
+    for (const b of world.bots) {
+      if (b.team_id || b.is_ghost || b.age_group !== p.age_group) continue
+      const q = queues.find((qq) => qq.id === b.queue_id)
+      if (!q) continue
+      out.push({
+        user_id: b.id, name: b.display_name, avatar_url: botAvatar(b.id), queue_id: q.id, x: q.anchor[0], y: q.anchor[1],
+        common: b.artists.filter((a) => mine.has(a)).length,
+      })
+    }
+    return out.sort((a, b) => b.common - a.common || a.name.localeCompare(b.name))
   },
 }
 

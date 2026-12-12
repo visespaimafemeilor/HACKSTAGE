@@ -1,36 +1,104 @@
-// Citirile de battle pe Supabase (RT-06): ce re-citesc hook-urile realtime la fiecare eveniment.
-// Prin RLS „my battles”: doar battle-urile echipei tale. Logica (challenge, respond, submit-answer,
-// battle-next) e în RT-04 / RT-05 și rămâne pe mock până atunci.
+// Battle pe Supabase (RT-01..06): aceleași metode și aceleași erori ca api.mock.battle.ts.
+// - logica (provocare, răspuns, punctaj, rundele) prin RPC-urile din supabase/migrations/2026121219*_battle*.sql;
+// - citirile pentru realtime (getBattle, getIncomingChallenges) direct din tabelul battles, prin RLS
+//   „my battles”: battle-urile echipei tale sau cele 1 vs 1 în care joci. useLiveBattle le re-citește
+//   la fiecare eveniment Postgres Changes.
 import { supabase } from '../../lib/supabase'
 import type { Api } from '../../services/api'
 import { toApiError } from '../../services/supabase-errors'
-import { ApiError, type Battle } from '../../types'
+import { ApiError, type Battle, type BattleMode, type BattleQuestion } from '../../types'
 
-export type BattleSupabaseApi = Pick<Api, 'getBattle' | 'getIncomingChallenges'>
+export type BattleSupabaseApi = Pick<
+  Api,
+  | 'challenge'
+  | 'challengePlayer'
+  | 'respond'
+  | 'getQuestion'
+  | 'submitAnswer'
+  | 'nextQuestion'
+  | 'getBattle'
+  | 'getIncomingChallenges'
+>
 
-/** exact câmpurile din contractul Battle (fără festival_id, age_group, created_at) */
-const BATTLE_COLS = 'id, team_a, team_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, last_reveal'
+/** Rândul brut din tabelul battles. */
+interface BattleRow {
+  id: string
+  mode: BattleMode
+  team_a: string | null
+  team_b: string | null
+  player_a: string | null
+  player_b: string | null
+  status: Battle['status']
+  current_q: number
+  total_q: number
+  q_ends_at: string | null
+  score_a: number
+  score_b: number
+  winner: string | null
+  winner_player: string | null
+  last_reveal: Battle['last_reveal']
+}
+
+const BATTLE_COLS =
+  'id, mode, team_a, team_b, player_a, player_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, winner_player, last_reveal'
+
+/** Același lucru ca battle_json() din SQL: la 1 vs 1, team_a / team_b / winner sunt jucători. */
+export function rowToBattle(r: BattleRow): Battle {
+  return {
+    id: r.id,
+    mode: r.mode,
+    team_a: (r.team_a ?? r.player_a)!,
+    team_b: (r.team_b ?? r.player_b)!,
+    status: r.status,
+    current_q: r.current_q,
+    total_q: r.total_q,
+    q_ends_at: r.q_ends_at,
+    score_a: r.score_a,
+    score_b: r.score_b,
+    winner: r.winner ?? r.winner_player,
+    last_reveal: r.last_reveal,
+  }
+}
+
+async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase().rpc(fn, args)
+  if (error) throw toApiError(error)
+  return data as T
+}
 
 export const battleSupabase: BattleSupabaseApi = {
+  challenge: (teamId) => rpc<Battle>('battle_challenge', { p_team: teamId }),
+  challengePlayer: (userId) => rpc<Battle>('battle_challenge_player', { p_user: userId }),
+  respond: (battleId, accept) => rpc<Battle>('battle_respond', { p_battle: battleId, p_accept: accept }),
+  getQuestion: (battleId) => rpc<BattleQuestion>('battle_question', { p_battle: battleId }),
+  async submitAnswer(battleId, idx, choice) {
+    await rpc('submit_answer', { p_battle: battleId, p_idx: idx, p_choice: choice })
+    return { ok: true }
+  },
+  nextQuestion: (battleId) => rpc<Battle>('battle_next', { p_battle: battleId }),
+
+  // ── citiri pentru realtime ────────────────────────────────────────────
   async getBattle(battleId) {
     const { data, error } = await supabase().from('battles').select(BATTLE_COLS).eq('id', battleId).maybeSingle()
     if (error) throw toApiError(error)
-    if (!data) throw new ApiError('FORBIDDEN', 'Battle-ul nu există sau nu e al echipei tale.')
-    return data as Battle
+    if (!data) throw new ApiError('FORBIDDEN', 'Battle-ul nu există sau nu e al tău.')
+    return rowToBattle(data as BattleRow)
   },
 
   async getIncomingChallenges() {
     const sb = supabase()
-    const { data: team, error: teamError } = await sb.rpc('my_team')
+    const [{ data: team, error: teamError }, { data: auth }] = await Promise.all([sb.rpc('my_team'), sb.auth.getSession()])
     if (teamError) throw toApiError(teamError)
-    if (!team) return []
+    const uid = auth.session?.user.id
+    const sides = [team && `team_b.eq.${team as string}`, uid && `player_b.eq.${uid}`].filter(Boolean)
+    if (sides.length === 0) return []
     const { data, error } = await sb
       .from('battles')
       .select(BATTLE_COLS)
-      .eq('team_b', team as string)
+      .or(sides.join(','))
       .eq('status', 'pending')
       .order('created_at', { ascending: false })
     if (error) throw toApiError(error)
-    return (data ?? []) as Battle[]
+    return ((data ?? []) as BattleRow[]).map(rowToBattle)
   },
 }

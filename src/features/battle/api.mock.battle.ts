@@ -25,6 +25,7 @@ import { QUESTIONS, type MockQuestion } from './data/questions'
 export type BattleApi = Pick<
   Api,
   | 'challenge'
+  | 'challengePlayer'
   | 'respond'
   | 'getQuestion'
   | 'submitAnswer'
@@ -102,7 +103,22 @@ function store(b: StoredBattle) {
 
 function toPublic(b: StoredBattle): Battle {
   const { id, team_a, team_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, last_reveal } = b
-  return { id, team_a, team_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, last_reveal }
+  return { id, team_a, team_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, last_reveal, mode: b.mode ?? 'team' }
+}
+
+/** Partea mea într-un battle: echipa mea, sau eu la 1 vs 1. */
+function mySideIds(): Set<string> {
+  const me = currentProfile()
+  if (!me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
+  const team = load<Record<string, Team>>('qu.teams', {})[me.id]
+  return new Set([me.id, ...(team ? [team.id] : [])])
+}
+
+/** E deja (echipa mea sau eu) într-un battle care așteaptă sau e în desfășurare? */
+function busy(ids: Set<string>): boolean {
+  const all = Object.values(loadBattles())
+  all.forEach((b) => advance(b))
+  return all.some((b) => (ids.has(b.team_a) || ids.has(b.team_b)) && (b.status === 'pending' || b.status === 'active'))
 }
 
 function myTeam(): Team | null {
@@ -112,10 +128,10 @@ function myTeam(): Team | null {
 }
 
 function getBattle(battleId: string): StoredBattle {
-  const team = myTeam()
+  const mine = mySideIds()
   const b = loadBattles()[battleId]
-  // ca RLS-ul „my battles”: vezi doar battle-urile echipei tale
-  if (!b || !team || (b.team_a !== team.id && b.team_b !== team.id)) {
+  // ca RLS-ul „my battles”: vezi doar battle-urile echipei tale (sau ale tale, la 1 vs 1)
+  if (!b || (!mine.has(b.team_a) && !mine.has(b.team_b))) {
     throw new ApiError('FORBIDDEN', 'Battle-ul nu există sau nu e al echipei tale.')
   }
   return b
@@ -161,7 +177,8 @@ function advance(b: StoredBattle, now = Date.now()): boolean {
       b.status = 'finished'
       b.q_ends_at = null
       b.winner = b.score_a === b.score_b ? null : b.score_a > b.score_b ? b.team_a : b.team_b
-      addTeamScore(b.my_side === 'a' ? b.score_a : b.score_b)
+      // în clasament intră doar battle-urile pe echipe; 1 vs 1 e doar pentru distracție
+      if ((b.mode ?? 'team') === 'team') addTeamScore(b.my_side === 'a' ? b.score_a : b.score_b)
     } else {
       b.current_q += 1
       b.q_ends_at = iso(end + (REVEAL_SECONDS + QUESTION_SECONDS) * 1000)
@@ -193,10 +210,8 @@ export const battleMock: BattleApi = {
     const opponent = (await mapMock.getTeamMarkers()).find((m) => m.team_id === teamId)
     if (!opponent) throw new ApiError('FORBIDDEN', 'Poți provoca doar echipe din festivalul și grupa ta de vârstă.')
 
-    const all = Object.values(loadBattles())
-    all.forEach((b) => advance(b))
-    if (all.some((b) => (b.team_a === team.id || b.team_b === team.id) && (b.status === 'pending' || b.status === 'active'))) {
-      throw new ApiError('BAD_INPUT', 'Echipa ta are deja un battle în desfășurare.')
+    if (busy(mySideIds())) {
+      throw new ApiError('BAD_INPUT', 'Ești deja într-un battle în desfășurare.')
     }
 
     const battle: StoredBattle = {
@@ -221,6 +236,49 @@ export const battleMock: BattleApi = {
     }
     store(battle)
     // pe server, acceptul adversarului e un update pe battles; aici echipa de boți acceptă singură
+    setTimeout(() => {
+      const b = loadBattles()[battle.id]
+      if (b) advance(b)
+    }, ACCEPT_AFTER_MS + 20)
+    return toPublic(battle)
+  },
+
+  async challengePlayer(userId: string) {
+    await delay(300)
+    const me = currentProfile()
+    if (!me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
+    if (userId === me.id) throw new ApiError('BAD_INPUT', 'Nu te poți provoca pe tine.')
+
+    // getPlayerMarkers e deja filtrat pe festivalul și grupa ta (și fără 14–15), deci un jucător care
+    // nu e în listă e din altă grupă sau alt festival
+    const opponent = (await mapMock.getPlayerMarkers()).find((p) => p.user_id === userId)
+    if (!opponent) throw new ApiError('FORBIDDEN', 'Poți provoca doar jucători din festivalul și grupa ta de vârstă.')
+
+    if (busy(mySideIds())) throw new ApiError('BAD_INPUT', 'Ești deja într-un battle în desfășurare.')
+
+    const battle: StoredBattle = {
+      id: crypto.randomUUID(),
+      team_a: me.id,
+      team_b: opponent.user_id,
+      mode: 'solo',
+      status: 'pending',
+      current_q: 0,
+      total_q: TOTAL_QUESTIONS,
+      q_ends_at: null,
+      score_a: 0,
+      score_b: 0,
+      winner: null,
+      last_reveal: null,
+      festival_id: me.festival_id,
+      questions: pickQuestions(questionBank(me.festival_id)),
+      accept_at: Date.now() + ACCEPT_AFTER_MS,
+      my_side: 'a',
+      my_members: 1,
+      opp_members: 1,
+      answers: {},
+    }
+    store(battle)
+    // ca la echipe: jucătorul bot acceptă singur, iar update-ul ajunge prin canalul mock
     setTimeout(() => {
       const b = loadBattles()[battle.id]
       if (b) advance(b)

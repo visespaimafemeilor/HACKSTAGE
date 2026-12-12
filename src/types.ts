@@ -18,6 +18,8 @@ export interface Profile {
   festival_id: FestivalId
   artists: string[]
   is_ghost: boolean
+  /** Poza de profil, dacă și-a pus una (opțională). Se schimbă doar prin setAvatar / removeAvatar. */
+  avatar_url?: string | null
 }
 
 /** Singurele câmpuri pe care utilizatorul le poate schimba (grant update pe profiles). */
@@ -83,7 +85,29 @@ export interface TeamMarker {
   size: number
 }
 
+/**
+ * Un jucător fără echipă, pe hartă. Poziția NU e cea exactă: e centrul (anchor-ul) cozii în care stă,
+ * ca regula „fără poziții exacte” din plan să rămână valabilă. Apar doar jucători din festivalul și
+ * grupa ta, fără ghost mode, niciodată de 14–15 ani. Apare cu numele ales de el la onboarding și cu
+ * poza de profil, dacă și-a pus una.
+ */
+export interface PlayerMarker {
+  user_id: string
+  /** numele afișat (display_name), ales de jucător */
+  name: string
+  /** poza de profil sau null (atunci UI-ul arată inițiala) */
+  avatar_url: string | null
+  queue_id: string
+  x: number
+  y: number
+  /** câți artiști aveți în comun */
+  common: number
+}
+
 export type BattleStatus = 'pending' | 'active' | 'finished' | 'declined'
+
+/** 'team' = echipă contra echipă; 'solo' = 1 vs 1, iar team_a / team_b / winner sunt id-uri de jucători. */
+export type BattleMode = 'team' | 'solo'
 
 export interface Battle {
   id: string
@@ -97,6 +121,8 @@ export interface Battle {
   score_b: number
   winner: string | null
   last_reveal: { idx: number; correct: number } | null
+  /** lipsă = 'team' (battle-urile vechi) */
+  mode?: BattleMode
 }
 
 /** Un rând din clasament: echipele din festivalul și grupa ta (RLS pe teams), după scor. */

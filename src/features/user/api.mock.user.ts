@@ -15,9 +15,10 @@ import {
   type ProfilePatch,
 } from '../../types'
 import festivals from './data/festivals.json'
+import { AVATAR_MAX_BYTES, AVATAR_TYPE, blobToDataUrl } from './avatarImage'
 import { computeAgeGroup, hmacHex, parseTicket } from './ticket'
 
-export type UserApi = Pick<Api, 'getSession' | 'claimTicket' | 'updateProfile' | 'signOut'>
+export type UserApi = Pick<Api, 'getSession' | 'claimTicket' | 'updateProfile' | 'setAvatar' | 'removeAvatar' | 'signOut'>
 
 /** Doar pentru mock. Secretul real (TICKET_SECRET) stă exclusiv în Edge Function. */
 const DEV_TICKET_SECRET = 'queueup-dev-secret'
@@ -53,6 +54,13 @@ function validateArtists(artists: unknown): string[] {
     throw new ApiError('BAD_INPUT', `Alege între ${ARTISTS_MIN} și ${ARTISTS_MAX} artiști.`)
   }
   return unique
+}
+
+function saveMine(tid: string, next: Profile): Profile {
+  const claims = load<Record<string, Profile>>(CLAIMS_KEY, {})
+  claims[tid] = next
+  save(CLAIMS_KEY, claims)
+  return next
 }
 
 export const userMock: UserApi = {
@@ -113,10 +121,26 @@ export const userMock: UserApi = {
     if (patch.artists !== undefined) next.artists = validateArtists(patch.artists)
     if (patch.is_ghost !== undefined) next.is_ghost = Boolean(patch.is_ghost)
 
-    const claims = load<Record<string, Profile>>(CLAIMS_KEY, {})
-    claims[tid] = next
-    save(CLAIMS_KEY, claims)
-    return next
+    return saveMine(tid, next)
+  },
+
+  // în mock poza stă ca data URL în profil; pe server e un fișier în bucket-ul avatars
+  async setAvatar(image: Blob) {
+    await delay(200)
+    const tid = sessionTid()
+    const me = currentProfile()
+    if (!tid || !me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
+    if (image.type !== AVATAR_TYPE) throw new ApiError('BAD_INPUT', 'Poza trebuie să fie JPEG.')
+    if (image.size > AVATAR_MAX_BYTES) throw new ApiError('BAD_INPUT', 'Poza e prea mare.')
+    return saveMine(tid, { ...me, avatar_url: await blobToDataUrl(image) })
+  },
+
+  async removeAvatar() {
+    await delay(150)
+    const tid = sessionTid()
+    const me = currentProfile()
+    if (!tid || !me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
+    return saveMine(tid, { ...me, avatar_url: null })
   },
 
   async signOut() {
