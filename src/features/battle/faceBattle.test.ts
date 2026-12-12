@@ -149,7 +149,7 @@ describe('face-questions.json și pozele', () => {
     expect(checkFaceQuestions('nibiru', [{ ...faces[0], image: undefined }], artists, lineup)).not.toEqual([])
   })
 
-  it('placeholderele sunt WebP 400×400, sub 40 KB', () => {
+  it('pozele din public/artist-faces sunt WebP 400×400, sub 40 KB', () => {
     for (const f of faces) {
       const file = join(publicDir, f.image!)
       expect(statSync(file).size).toBeLessThan(40 * 1024)

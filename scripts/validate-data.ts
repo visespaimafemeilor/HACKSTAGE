@@ -93,7 +93,7 @@ for (const fest of readdirSync(root)) {
       if (existsSync(join(dir, 'face-questions.json'))) {
         const fq = parse(z.array(QuestionSchema), read(dir, 'face-questions.json'), 'face-questions.json') ?? [];
         for (const e of checkFaceQuestions(fest, fq, artists, lu)) fail('face-questions.json', e);
-        // placeholderele pentru mock (pozele reale stau în bucket-ul artist-faces, vezi supabase/README.md)
+        // pozele pentru mock; aplicația online le ia din bucket-ul artist-faces (npm run upload:faces)
         for (const q of fq) {
           const file = join(process.cwd(), 'public/artist-faces', q.image ?? '');
           if (!existsSync(file)) console.warn(`  ! ${q.id}: lipsește public/artist-faces/${q.image} (mock-ul arată poza goală)`);

@@ -8,8 +8,8 @@ Run `supabase --help` to see what the CLI can do, or read the [local development
 
 ## Poze pentru „Ghicește artistul” (Battle → Poze)
 
-Pozele NU sunt în repo și nu se descarcă de pe internet (au drepturi de autor): vin din press kit-urile
-artiștilor. În repo sunt doar placeholdere (pătrat colorat cu „?”) în `public/artist-faces/`, folosite de mock.
+Pozele nu se descarcă de pe internet (au drepturi de autor): le dă echipa, din press kit-uri. În repo sunt
+doar decupajele gata făcute, în `public/artist-faces/` (le folosește mock-ul); aplicația online le ia din bucket.
 
 **Unde:** bucket-ul Supabase Storage `artist-faces` (îl creează migrația `20261213010000_battle_faces.sql`):
 public la citire, scriere doar cu service role, doar `image/webp`, max 40 KB pe fișier.
@@ -42,7 +42,7 @@ apoi verifică fiecare URL public, cum îl cere aplicația. Are nevoie de `SUPAB
 `SUPABASE_SERVICE_ROLE_KEY` în `.env` (online: dashboard → Project Settings → API; local: `npx supabase status`):
 
 ```sh
-npm run upload:faces                    # placeholderele din public/artist-faces/ (ca să meargă jocul)
+npm run upload:faces                    # pozele din public/artist-faces/
 npm run upload:faces -- --dir ./faces   # pozele reale: ./faces/nibiru/f001.webp …
 npm run upload:faces -- --check         # doar spune ce lipsește online (fără cheie)
 ```
