@@ -22,6 +22,7 @@
     "seed:lineup": "tsx scripts/gen-lineup-seed.ts",
     "tickets": "node --env-file-if-exists=.env --import tsx scripts/make-tickets.ts",
     "reset-demo": "node --env-file-if-exists=.env --import tsx scripts/reset-demo.ts",
+    "upload:faces": "node --env-file-if-exists=.env --import tsx scripts/upload-faces.ts",
     "test:rls": "psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql",
     "test:teammates": "node scripts/test-teammates.mjs",
     "test:about": "psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f supabase/tests/profile_about.sql",

@@ -37,12 +37,18 @@ la calea din câmpul `image`. Pentru Nibiru:
 - WebP, pătrată, cam 400×400 px, sub 40 KB (ex. `cwebp -q 75 -resize 400 400 in.jpg -o f001.webp`);
 - numele fișierului e id-ul întrebării (`f001.webp`), niciodată numele artistului (o verifică și baza de date).
 
-**Cum le urci:** din dashboard (Storage → artist-faces → Upload, în folderul `nibiru/`) sau cu CLI-ul, logat
-ca service role. Local, cu `npx supabase start` pornit:
+**Cum le urci:** cu scriptul, care ia toate căile din `face-questions.json`, le urcă (înlocuiește ce era) și
+apoi verifică fiecare URL public, cum îl cere aplicația. Are nevoie de `SUPABASE_URL` și
+`SUPABASE_SERVICE_ROLE_KEY` în `.env` (online: dashboard → Project Settings → API; local: `npx supabase status`):
 
 ```sh
-npx supabase storage cp ./faces/f001.webp ss:///artist-faces/nibiru/f001.webp --experimental
+npm run upload:faces                    # placeholderele din public/artist-faces/ (ca să meargă jocul)
+npm run upload:faces -- --dir ./faces   # pozele reale: ./faces/nibiru/f001.webp …
+npm run upload:faces -- --check         # doar spune ce lipsește online (fără cheie)
 ```
+
+Fără poze în bucket, battle-ul pornește, dar în loc de poză apare „Poza nu s-a încărcat”.
+Se poate și din dashboard (Storage → artist-faces → Upload, în folderul `nibiru/`).
 
 **O întrebare nouă:** adaug-o în `face-questions.json` (variantele sunt nume din `artists.json`, toate din
 `lineup.json`; `artist_id` e răspunsul corect), apoi `npm run validate:data`, `npm run seed:questions` și urcă
