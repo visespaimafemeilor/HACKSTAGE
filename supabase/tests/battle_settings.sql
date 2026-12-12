@@ -1,4 +1,4 @@
--- Teste pentru 20261212230000_battle_settings.sql: setările alese la provocare și runda care se termină
+-- Teste pentru 20261212230100_battle_settings.sql: setările alese la provocare și runda care se termină
 -- când au răspuns toți.
 -- Rulare (cu Supabase local pornit):
 --   docker exec -i supabase_db_queueup psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 < supabase/tests/battle_settings.sql
