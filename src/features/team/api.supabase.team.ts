@@ -1,8 +1,8 @@
 // Echipa pe Supabase (BE-06): findTeam prin RPC-ul match_queue din
 // supabase/migrations/20261212150000_match.sql. Aceleași tipuri și erori ca api.mock.team.ts
 // (NOT_IN_QUEUE, ALREADY_IN_TEAM, FORBIDDEN pentru ghost, UNAUTHENTICATED).
-// getMyTeam prin RPC-ul get_my_team (20261212180000_realtime.sql), getLeaderboard citește teams prin RLS.
-// Restul funcțiilor de echipă rămân pe mock până au backend.
+// getMyTeam prin RPC-ul get_my_team (20261212180000_realtime.sql), getLeaderboard citește teams prin RLS,
+// reportUser scrie în reports prin politica „report as me”.
 import { supabase } from '../../lib/supabase'
 import { toApiError } from '../../services/supabase-errors'
 import type { Api, Unsubscribe } from '../../services/api'
@@ -101,8 +101,26 @@ export const teamSupabase: TeamSupabaseApi = {
     if (error) throw toApiError(error)
   },
 
-  async reportUser(_userId: string, _reason: string) {
-    throw new ApiError('NOT_IMPLEMENTED', 'Raportarea nu e conectată la backend încă.')
+  // Insert direct în reports: politica „report as me” (20261212160000_rls.sql) cere ca cel raportat să fie
+  // colegul tău de echipă, iar reporter vine din default (auth.uid()). Fără select pe reports, deci fără
+  // returning (insert-ul din supabase-js nu cere rândul înapoi).
+  async reportUser(userId: string, reason: string) {
+    const text = reason.trim().slice(0, 500)
+    if (!text) throw new ApiError('BAD_INPUT', 'Alege un motiv.')
+    const uid = await requireUid()
+    if (userId === uid) throw new ApiError('BAD_INPUT', 'Poți raporta doar un coleg din echipa ta.')
+    const sb = supabase()
+    const { data: teamId, error: teamError } = await sb.rpc('my_team')
+    if (teamError) throw toApiError(teamError)
+    if (!teamId) throw new ApiError('BAD_INPUT', 'Poți raporta doar un coleg din echipa ta.')
+    const { error } = await sb.from('reports').insert({ reported_user: userId, team_id: teamId as string, reason: text })
+    if (error) {
+      // 42501 aici = politica a refuzat rândul (nu e colegul tău), nu o sesiune expirată
+      if (error.code === '42501' && /row-level security/i.test(error.message)) {
+        throw new ApiError('BAD_INPUT', 'Poți raporta doar un coleg din echipa ta.')
+      }
+      throw toApiError(error)
+    }
   },
 
   onTeam(cb: (team: Team | null) => void): Unsubscribe {

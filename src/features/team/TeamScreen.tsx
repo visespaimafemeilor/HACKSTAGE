@@ -250,7 +250,9 @@ function TeamView({
   onLeft: () => void
   onProfile: (p: Profile) => void
 }) {
-  const [hidden, setHidden] = useState<string[]>(() => load<string[]>(HIDDEN_KEY, []))
+  // lista e a celui care raportează (pe același telefon pot intra mai mulți, cu bilete diferite)
+  const hiddenKey = `${HIDDEN_KEY}:${me.id}`
+  const [hidden, setHidden] = useState<string[]>(() => load<string[]>(hiddenKey, []))
   const [reporting, setReporting] = useState<TeamMember | null>(null)
   const [confirmLeave, setConfirmLeave] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -284,7 +286,7 @@ function TeamView({
   async function report(member: TeamMember, reason: string) {
     await api.reportUser(member.user_id, reason)
     const next = [...new Set([...hidden, member.user_id])]
-    save(HIDDEN_KEY, next)
+    save(hiddenKey, next)
     setHidden(next)
     setReporting(null)
     setNotice(`Mulțumim. L-am raportat pe ${member.display_name} și nu-l mai vezi în echipă.`)
@@ -305,7 +307,7 @@ function TeamView({
         <h1 className="page-title mt-5 break-words">{team.name}</h1>
         <div className="mt-5 flex items-center gap-3">
           <div className="flex -space-x-2" aria-hidden>
-            {team.members.slice(0, 6).map((m) => (
+            {members.slice(0, 6).map((m) => (
               <span
                 key={m.user_id}
                 className="grid h-9 w-9 place-items-center rounded-full border-2 border-surface text-sm font-semibold text-white"
