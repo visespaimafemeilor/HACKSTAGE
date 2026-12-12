@@ -10,8 +10,8 @@
  *
  * Rulare:  npm run tickets
  * Rezultat:
- *   - tickets/  (ignorat de git): câte un PNG per bilet, tickets.json și index.html
- *     (deschide index.html pe laptop și scanează QR-urile cu telefonul);
+ *   - tickets/  (ignorat de git): cele 10 bilete — PNG, tickets.json, index.html (QR-uri de scanat)
+ *     și bilete.txt (codurile, de copiat la „Lipește codul”);
  *   - src/features/user/data/demo-tickets.json: biletele din butonul „Bilet demo” al aplicației.
  *
  * Secretul: TICKET_SECRET din .env. Dacă lipsește, se folosește secretul de dezvoltare
@@ -65,36 +65,14 @@ const DEMO_PERSONAS: { label: string; f: FestivalId; bd: string; tid: string }[]
 ];
 
 /**
- * Bilete pentru echipa QueueUp, ca să testăm aplicația online de pe telefoane: toate la Nibiru și toate 18+,
- * deci în aceeași grupă (doar așa puteți ajunge în aceeași echipă și vă vedeți pe hartă).
- * Fiecare om ia alt bilet: același bilet pe alt telefon mută contul pe telefonul nou.
+ * Biletele folosite de oameni: 10 bilete Nibiru, toate 18+, deci în aceeași grupă (doar așa puteți
+ * ajunge în aceeași echipă și vă vedeți pe hartă). Fiecare om ia alt bilet; un bilet = un cont.
+ * Id-urile NB-01..NB-10 n-au mai fost folosite online.
  */
-const TEAM_TICKET_COUNT = 20;
-const TEAM_TICKETS: { label: string; bd: string; tid: string }[] = Array.from(
-  { length: TEAM_TICKET_COUNT },
-  (_, k) => {
-    const i = k + 1;
-    // ECH1–6 rămân identice cu cele generate înainte (2004-0i-1i); toate au 18+ la Nibiru.
-    const month = String(((i - 1) % 12) + 1).padStart(2, "0");
-    const day = String(10 + (((i - 1) % 18) + 1));
-    return { label: `Echipa QueueUp ${i} · 18+ · Nibiru`, bd: `2004-${month}-${day}`, tid: `NB-ECH${i}` };
-  },
-);
-
-/**
- * Ce bilete facem pentru fiecare festival. Vârsta e cea de la data de start a festivalului.
- * Cazurile „la limită” verifică faptul că serverul calculează vârsta pe zile, nu doar pe ani.
- */
-const TICKET_SPECS: { label: string; birthDate: (startsOn: string) => string }[] = [
-  { label: "14 ani", birthDate: (s) => yearsBefore(s, 14, 40) },
-  { label: "15 ani", birthDate: (s) => yearsBefore(s, 15, 40) },
-  { label: "16 ani", birthDate: (s) => yearsBefore(s, 16, 40) },
-  { label: "17 ani", birthDate: (s) => yearsBefore(s, 17, 40) },
-  { label: "17 ani, face 18 a doua zi", birthDate: (s) => yearsBefore(s, 18, -1) },
-  { label: "18 ani fix în prima zi", birthDate: (s) => yearsBefore(s, 18, 0) },
-  { label: "25 ani", birthDate: (s) => yearsBefore(s, 25, 40) },
-  { label: "13 ani (sub vârsta minimă)", birthDate: (s) => yearsBefore(s, 13, 40) },
-];
+const TICKETS: { bd: string; tid: string }[] = Array.from({ length: 10 }, (_, k) => {
+  const i = k + 1;
+  return { bd: `2003-${String(i).padStart(2, "0")}-${String(10 + i)}`, tid: `NB-${String(i).padStart(2, "0")}` };
+});
 
 // ---------- formatul biletului ----------
 
@@ -132,14 +110,6 @@ export function verifyTicket(ticket: string, secret: string): TicketPayload | nu
 }
 
 // ---------- vârstă (doar pentru etichete; serverul rămâne cel care decide) ----------
-
-/** data cu `years` ani înainte de `date`, minus încă `extraDays` zile */
-function yearsBefore(date: string, years: number, extraDays: number): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCFullYear(d.getUTCFullYear() - years);
-  d.setUTCDate(d.getUTCDate() - extraDays);
-  return d.toISOString().slice(0, 10);
-}
 
 /** ani împliniți la data `on` — echivalentul lui age() din Postgres */
 function ageOn(birthDate: string, on: string): number {
@@ -191,37 +161,23 @@ async function main() {
 
   const records: TicketRecord[] = [];
 
-  for (const fest of festivals) {
-    const dir = path.join(OUT_DIR, fest.id);
-    await mkdir(dir, { recursive: true });
-
-    for (const p of DEMO_PERSONAS.filter((x) => x.f === fest.id)) {
-      const ticket = encodeTicket({ f: p.f, bd: p.bd, tid: p.tid }, secret);
-      records.push(await saveTicket(dir, fest, p.tid, `Demo: ${p.label}`, p.bd, ageOn(p.bd, fest.startsOn), ticket, "OK"));
-    }
-
-    if (fest.id === "nibiru") {
-      for (const t of TEAM_TICKETS) {
-        const ticket = encodeTicket({ f: fest.id, bd: t.bd, tid: t.tid }, secret);
-        records.push(await saveTicket(dir, fest, t.tid, t.label, t.bd, ageOn(t.bd, fest.startsOn), ticket, "OK"));
-      }
-    }
-
-    let n = 0;
-    for (const spec of TICKET_SPECS) {
-      n++;
-      const tid = `${fest.code}-${String(n).padStart(4, "0")}`;
-      const bd = spec.birthDate(fest.startsOn);
-      const age = ageOn(bd, fest.startsOn);
-      const ticket = encodeTicket({ f: fest.id, bd, tid }, secret);
-      records.push(await saveTicket(dir, fest, tid, spec.label, bd, age, ticket, "OK"));
-    }
+  const nibiru = festivals.find((f) => f.id === "nibiru");
+  if (!nibiru) throw new Error("Nibiru lipsește din festivals.json");
+  const dir = path.join(OUT_DIR, nibiru.id);
+  await mkdir(dir, { recursive: true });
+  for (const t of TICKETS) {
+    const ticket = encodeTicket({ f: nibiru.id, bd: t.bd, tid: t.tid }, secret);
+    records.push(await saveTicket(dir, nibiru, t.tid, "Nibiru · 18+", t.bd, ageOn(t.bd, nibiru.startsOn), ticket, "OK"));
   }
 
   selfCheck(records, secret);
 
   await writeFile(path.join(OUT_DIR, "tickets.json"), JSON.stringify(records, null, 2) + "\n");
   await writeFile(path.join(OUT_DIR, "index.html"), await renderHtml(records));
+  await writeFile(
+    path.join(OUT_DIR, "bilete.txt"),
+    records.map((r) => `${r.tid}\n${r.ticket}\n`).join("\n"),
+  );
 
   // Biletele pentru butonul „Bilet demo” din onboarding (citite de Onboarding.tsx). Doar cu secretul de
   // dezvoltare: mock-ul le verifică în browser cu el, iar un secret real nu are ce căuta în bundle.
@@ -314,7 +270,7 @@ async function renderHtml(records: TicketRecord[]): Promise<string> {
 </head>
 <body>
 <h1>QueueUp — bilete demo</h1>
-<p>Generate ${new Date().toLocaleString("ro-RO")}. Cardurile roșii trebuie respinse de server.</p>
+<p>Generate ${new Date().toLocaleString("ro-RO")}. Un bilet = un cont.</p>
 <main>
 ${cards.join("\n")}
 </main>

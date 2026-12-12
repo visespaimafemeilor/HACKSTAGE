@@ -81,10 +81,9 @@ npm run tickets
 ```
 
 - scrie biletele din butonul „Bilet demo” în `src/features/user/data/demo-tickets.json`;
-- face câte un QR pentru fiecare bilet în `tickets/` (ignorat de git): deschide `tickets/index.html`
-  pe laptop și scanează cu telefonul. Pe lângă personajele demo există bilete pentru fiecare vârstă,
-  cazuri la limită (18 ani a doua zi / fix în prima zi) și un bilet sub 14 ani
-  (cardul roșu trebuie respins).
+- face 10 bilete, `NB-01` … `NB-10` (Nibiru, 18+), în `tickets/` (ignorat de git): QR-uri în
+  `tickets/index.html` (deschide pe laptop și scanează cu telefonul) și codurile în `tickets/bilete.txt`
+  (de lipit la „Lipește codul”). Un bilet = un cont.
 
 Fără `TICKET_SECRET` în `.env`, biletele se semnează cu secretul mock-ului. Pentru backend-ul real pune în
 `.env` același `TICKET_SECRET` ca în Edge Function `claim-ticket` și rulează din nou comanda.
@@ -140,7 +139,7 @@ Ca să deschideți aplicația de pe iPhone-uri, de pe orice rețea, cu HTTPS (me
 
 **2. Bilete pentru echipă**
 
-`npm run tickets` cu secretul nou în `.env` face biletele `NB-ECH1` … `NB-ECH6` (Nibiru, 18+, aceeași grupă) în `tickets/`.
+`npm run tickets` cu secretul nou în `.env` face 10 bilete, `NB-01` … `NB-10` (Nibiru, 18+, aceeași grupă), în `tickets/`: QR-uri în `index.html`, codurile în `bilete.txt`.
 Deschide `tickets/index.html` pe laptop și scanați fiecare alt QR din aplicație. Același bilet pe alt telefon mută contul.
 Lista „Bilet demo” rămâne cea de mock (se rescrie doar cu secretul de dezvoltare).
 
