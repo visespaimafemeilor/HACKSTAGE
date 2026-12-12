@@ -12,6 +12,7 @@ import type {
   TeamMarker,
 } from '../types'
 import { mockApi } from './api.mock'
+import { supabaseApi } from './api.supabase'
 
 export type Unsubscribe = () => void
 
@@ -47,8 +48,4 @@ export interface Api {
 
 const useMocks = import.meta.env.VITE_USE_MOCKS !== 'false'
 
-if (!useMocks) {
-  console.warn('[api] VITE_USE_MOCKS=false, dar api.supabase.ts nu există încă (BE-08). Folosesc mock.')
-}
-
-export const api: Api = mockApi
+export const api: Api = useMocks ? mockApi : supabaseApi
