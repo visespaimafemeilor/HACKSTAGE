@@ -8,7 +8,7 @@ import type { Team } from '../../types'
  * Echipa mea, ținută la zi live (RT-06): cineva intră sau iese, apare icebreaker-ul, se schimbă scorul.
  *
  * Ascultă (doar insert / update, vezi src/lib/realtime.ts):
- *   * team_members cu user_id = eu  -> am fost pus într-o echipă (de match_user al altcuiva, de o invitație);
+ *   * team_members cu user_id = eu  -> propunerea mea a fost acceptată de toți sau am acceptat o invitație;
  *   * team_members cu team_id = echipa mea -> a intrat cineva;
  *   * teams cu id = echipa mea      -> icebreaker, scor, și orice intrare / ieșire (triggerul de pe
  *                                      team_members atinge teams.updated_at).
@@ -52,7 +52,7 @@ export function useTeam() {
 
   const res = useLive<Team | null>(meId ? `team:${meId}:${teamId ?? '-'}` : null, topics, fetchTeam, null)
 
-  // o acțiune din ecran (findTeam, leaveTeam, createTeam) poate seta echipa direct; abonamentul o urmează
+  // o acțiune din ecran poate seta echipa direct; abonamentul o urmează
   const setTeam = useCallback(
     (t: Team | null) => {
       res.setData(t)

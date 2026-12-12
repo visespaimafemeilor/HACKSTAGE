@@ -17,6 +17,7 @@ import type {
   QueueDensity,
   Team,
   TeamInvite,
+  TeamMatchProposal,
   TeamMarker,
   PlayerMarker,
 } from '../types'
@@ -48,9 +49,16 @@ export interface Api {
   getTeammatePositions(): Promise<MemberPosition[]>
 
   // ── echipă (FE-07, BE-06) ───────────────────────────────────────────
-  findTeam(): Promise<Team | null>
+  /** Creează o propunere; niciun candidat nu intră până când toți cei în așteptare acceptă. */
+  findTeam(name: string): Promise<TeamMatchProposal | null>
+  /** Propunerile active ale utilizatorului, inclusiv răspunsurile celorlalți candidați. */
+  getMatchProposals(): Promise<TeamMatchProposal[]>
+  /** Acceptarea întoarce Team doar când grupul este complet; null înseamnă încă în așteptare/refuzat. */
+  respondMatchProposal(proposalId: string, accept: boolean): Promise<Team | null>
   getMyTeam(): Promise<Team | null>
   leaveTeam(): Promise<void>
+  /** Redenumește echipa curentă pentru toți membrii ei. */
+  renameTeam(name: string): Promise<Team>
   reportUser(userId: string, reason: string): Promise<void>
   onTeam(cb: (team: Team | null) => void): Unsubscribe
 

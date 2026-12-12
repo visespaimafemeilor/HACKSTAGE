@@ -71,6 +71,22 @@ export interface TeamInvite {
   members_count: number
 }
 
+export interface TeamMatchProposalMember extends TeamMember {
+  status: 'pending' | 'accepted'
+}
+
+/** Matchmaking proposal; no proposed member joins until every pending member accepts. */
+export interface TeamMatchProposal {
+  id: string
+  team_name: string
+  color: string
+  queue_id: string
+  age_group: AgeGroup
+  created_by: string
+  created_by_name: string
+  members: TeamMatchProposalMember[]
+}
+
 export interface QueueDensity {
   queue_id: string
   count: number

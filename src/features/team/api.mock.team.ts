@@ -1,7 +1,7 @@
 import { uuid } from '../../lib/uuid'
 // Mock pentru echipe (FE-07): echipa mea, icebreaker, raportare, prieteni și invitații.
-// „Găsește echipă” folosește matching-ul din lumea hărții (findTeamInMapWorld din features/map),
-// ca boții, cozile și markerele să fie aceleași pe hartă și în echipă.
+// Matching-ul creează o propunere în lumea hărții; nimeni nu intră până când toți candidații acceptă.
+// Boții acceptă cu întârziere ca demo-ul să arate același flux de consimțământ ca pe server.
 // Profilul curent: currentProfile() din features/user/api.mock.user. Starea stă în localStorage.
 //
 // Regulile sunt aceleași ca pe server (vezi „Funcția de matching” din planul tehnic):
@@ -31,14 +31,26 @@ import {
   type TeamInvite,
 } from '../../types'
 import { currentProfile } from '../user/api.mock.user'
-import { findTeamInMapWorld, leaveTeamInMapWorld, myQueuePosition } from '../map/api.mock.map'
+import {
+  acceptMockMatchBots,
+  findTeamInMapWorld,
+  getMatchReservationCount,
+  getMatchProposalsInMapWorld,
+  leaveTeamInMapWorld,
+  myQueuePosition,
+  renameTeamInMapWorld,
+  respondMatchProposalInMapWorld,
+} from '../map/api.mock.map'
 import { BOT_WITH_TEAM_INDEX, BOTS, botIndex, friendCode } from './data/bots'
 
 export type TeamApi = Pick<
   Api,
   | 'findTeam'
+  | 'getMatchProposals'
+  | 'respondMatchProposal'
   | 'getMyTeam'
   | 'leaveTeam'
+  | 'renameTeam'
   | 'reportUser'
   | 'onTeam'
   | 'getFriendCode'
@@ -62,8 +74,10 @@ const MAX_TEAM = TEAM_MAX
 const FRIEND_ACCEPT_DELAY_MS = 2000 // un prieten-bot acceptă invitația după 2 s
 const FRIEND_INVITES_YOU_DELAY_MS = 3000 // botul „cu gașca lui” te invită după 3 s
 const ICEBREAKER_DELAY_MS = 1500
+const MATCH_BOT_ACCEPT_DELAY_MS = 1200
 
 const TEAM_COLORS = ['#E4572E', '#29B6F6', '#7CB342', '#FFB300', '#AB47BC', '#26A69A', '#EC407A', '#5C6BC0']
+const scheduledMatchAccepts = new Set<string>()
 
 // Rezerva pentru icebreaker (PA-03 face varianta cu LLM). Ton pentru adolescenți: fără alcool,
 // droguri, sex, politică.
@@ -88,6 +102,33 @@ export function jaccard(a: string[], b: string[]): number {
   const common = [...A].filter((x) => B.has(x)).length
   const total = new Set([...A, ...B]).size
   return total === 0 ? 0 : common / total
+}
+
+function cleanTeamName(name: string): string {
+  const clean = name.trim().replace(/\s+/g, ' ')
+  if (clean.length < TEAM_NAME_MIN || clean.length > TEAM_NAME_MAX) {
+    throw new ApiError('BAD_INPUT', `Numele echipei trebuie să aibă între ${TEAM_NAME_MIN} și ${TEAM_NAME_MAX} caractere.`)
+  }
+  return clean
+}
+
+function scheduleMatchBotAccept(proposalId: string, me: Profile) {
+  if (scheduledMatchAccepts.has(proposalId)) return
+  scheduledMatchAccepts.add(proposalId)
+  setTimeout(() => {
+    const team = acceptMockMatchBots(proposalId)
+    if (team) {
+      saveMyTeam(me.id, team)
+      scheduleFollowUps(me, team)
+    }
+    scheduledMatchAccepts.delete(proposalId)
+  }, MATCH_BOT_ACCEPT_DELAY_MS)
+}
+
+async function cancelMyMatchProposals() {
+  for (const proposal of getMatchProposalsInMapWorld()) {
+    await respondMatchProposalInMapWorld(proposal.id, false)
+  }
 }
 
 /** Artiștii pe care îi au cel puțin doi membri, cei mai populari primii. */
@@ -273,20 +314,32 @@ function scheduleInviteFrom(me: Profile, bot: Profile) {
 // ── implementarea contractului ───────────────────────────────────────────
 
 export const teamMock: TeamApi = {
-  async findTeam() {
+  async findTeam(name: string) {
     await delay(150)
     const me = requireMe()
     if (loadTeams()[me.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ești deja într-o echipă.')
-    if (me.is_ghost) {
-      throw new ApiError('FORBIDDEN', 'Ești în ghost mode. Dezactivează-l din „Eu” ca să intri într-o echipă.')
-    }
+    const proposal = await findTeamInMapWorld(cleanTeamName(name))
+    if (proposal) scheduleMatchBotAccept(proposal.id, me)
+    return proposal
+  },
 
-    // NOT_IN_QUEUE dacă n-ai intrat într-o coadă pe hartă; filtrul pe coadă + grupă e acolo
-    const found = await findTeamInMapWorld()
-    if (!found) return null
-    const team: Team = { ...found, origin: 'matching', pending_invites: [] }
-    saveMyTeam(me.id, team)
-    scheduleFollowUps(me, team)
+  async getMatchProposals() {
+    await delay(100)
+    const me = currentProfile()
+    if (!me) return []
+    const proposals = getMatchProposalsInMapWorld()
+    proposals.forEach((proposal) => scheduleMatchBotAccept(proposal.id, me))
+    return proposals
+  },
+
+  async respondMatchProposal(proposalId: string, accept: boolean) {
+    await delay(200)
+    const me = requireMe()
+    const team = respondMatchProposalInMapWorld(proposalId, accept)
+    if (team) {
+      saveMyTeam(me.id, team)
+      scheduleFollowUps(me, team)
+    }
     return team
   },
 
@@ -304,6 +357,17 @@ export const teamMock: TeamApi = {
     const me = requireMe()
     leaveTeamInMapWorld()
     saveMyTeam(me.id, null)
+  },
+
+  async renameTeam(name: string) {
+    await delay(200)
+    const me = requireMe()
+    const team = loadTeams()[me.id]
+    if (!team) throw new ApiError('FORBIDDEN', 'Nu ești într-o echipă.')
+    const renamed = { ...team, name: cleanTeamName(name) }
+    renameTeamInMapWorld(team.id, renamed.name)
+    saveMyTeam(me.id, renamed)
+    return renamed
   },
 
   async reportUser(userId: string, reason: string) {
@@ -387,10 +451,8 @@ export const teamMock: TeamApi = {
     await delay(300)
     const me = requireMe()
     if (loadTeams()[me.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ești deja într-o echipă.')
-    const clean = name.trim().replace(/\s+/g, ' ')
-    if (clean.length < TEAM_NAME_MIN || clean.length > TEAM_NAME_MAX) {
-      throw new ApiError('BAD_INPUT', `Numele echipei trebuie să aibă între ${TEAM_NAME_MIN} și ${TEAM_NAME_MAX} caractere.`)
-    }
+    const clean = cleanTeamName(name)
+    await cancelMyMatchProposals()
     const team = withMembers(
       {
         id: uuid(),
@@ -425,7 +487,7 @@ export const teamMock: TeamApi = {
       throw new ApiError('BAD_INPUT', `L-ai invitat deja pe ${bot.display_name}.`)
     }
     if (botIndex(bot) === BOT_WITH_TEAM_INDEX) throw new ApiError('BAD_INPUT', `${bot.display_name} e deja în altă echipă.`)
-    if (team.members.length + team.pending_invites.length >= MAX_TEAM) {
+    if (team.members.length + team.pending_invites.length + getMatchReservationCount(team.id) >= MAX_TEAM) {
       throw new ApiError('TEAM_FULL', `Echipa are deja ${MAX_TEAM} locuri ocupate (membri și invitații).`)
     }
     const next = { ...team, pending_invites: [...team.pending_invites, { user_id: bot.id, display_name: bot.display_name }] }
@@ -459,7 +521,10 @@ export const teamMock: TeamApi = {
     )
     if (!accept) return null
     if (loadTeams()[me.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ieși mai întâi din echipa ta ca să intri în alta.')
-    if (invite.member_ids.length + 1 > MAX_TEAM) throw new ApiError('TEAM_FULL', 'Echipa s-a umplut între timp.')
+    if (invite.member_ids.length + 1 + getMatchReservationCount(teamId) > MAX_TEAM) {
+      throw new ApiError('TEAM_FULL', 'Echipa s-a umplut între timp.')
+    }
+    await cancelMyMatchProposals()
 
     const members = [...invite.member_ids.map((id) => BOTS.find((b) => b.id === id)), me].filter((m): m is Profile => !!m)
     const team = withMembers(

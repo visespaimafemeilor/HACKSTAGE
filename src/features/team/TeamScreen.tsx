@@ -14,6 +14,7 @@ import {
   type Profile,
   type Team,
   type TeamInvite,
+  type TeamMatchProposal,
   type TeamMember,
 } from '../../types'
 import { useSession } from '../user/session'
@@ -43,7 +44,7 @@ export function TeamScreen() {
   if (loading) return <LoadingBlock label="Se încarcă echipa" lines={4} />
 
   return team ? (
-    <TeamView team={team} me={profile} onLeft={() => setTeam(null)} onProfile={setProfile} />
+    <TeamView team={team} me={profile} onLeft={() => setTeam(null)} onRenamed={setTeam} onProfile={setProfile} />
   ) : (
     <NoTeam me={profile} onFound={setTeam} />
   )
@@ -56,16 +57,37 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [invites, setInvites] = useState<TeamInvite[]>([])
+  const [proposals, setProposals] = useState<TeamMatchProposal[]>([])
   const [answering, setAnswering] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [teamName, setTeamName] = useState('')
+  const [matchTeamName, setMatchTeamName] = useState('')
   const [saving, setSaving] = useState(false)
   const [needsQueue, setNeedsQueue] = useState(false)
+  const proposalIdRef = useRef<string | null>(null)
 
-  // invitațiile primite: polling până există un abonament Realtime pentru ele
+  const proposal = proposals[0] ?? null
+  const myProposalMember = proposal?.members.find((member) => member.user_id === me.id)
+
+  // Invitațiile și propunerile de match sunt reîmprospătate până există abonament Realtime.
   useEffect(() => {
     let alive = true
-    const load = () => api.getInvites().then((list) => alive && setInvites(list)).catch(() => {})
+    const load = async () => {
+      try {
+        const [inviteList, matchProposals] = await Promise.all([api.getInvites(), api.getMatchProposals()])
+        if (alive) {
+          const nextProposalId = matchProposals[0]?.id ?? null
+          if (proposalIdRef.current && !nextProposalId) {
+            setMessage('Propunerea nu mai este disponibilă. Poți căuta din nou.')
+          }
+          proposalIdRef.current = nextProposalId
+          setInvites(inviteList)
+          setProposals(matchProposals)
+        }
+      } catch (e) {
+        if (alive) setError(errorMessage(e))
+      }
+    }
     load()
     const t = setInterval(load, 2000)
     return () => {
@@ -80,8 +102,8 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
     setError(null)
     setNeedsQueue(false)
     try {
-      const team = await api.findTeam()
-      if (team) onFound(team)
+      const match = await api.findTeam(matchTeamName)
+      if (match) setProposals([match])
       else setMessage('Nu e nimeni compatibil în coadă acum. Încearcă din nou peste un minut.')
     } catch (e) {
       // matching-ul caută oameni din coada ta, deci întâi alegi o coadă pe hartă
@@ -89,6 +111,27 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
       else setError(errorMessage(e))
     } finally {
       setSearching(false)
+    }
+  }
+
+  async function respondToMatch(accept: boolean) {
+    if (!proposal) return
+    setAnswering(proposal.id)
+    setError(null)
+    try {
+      const team = await api.respondMatchProposal(proposal.id, accept)
+      if (team) onFound(team)
+      else if (accept) setMessage('Ai acceptat. Așteptăm răspunsul tuturor înainte să intri în echipă.')
+      else {
+        proposalIdRef.current = null
+        setProposals((list) => list.filter((item) => item.id !== proposal.id))
+        setMessage('Ai refuzat propunerea. Poți căuta din nou când vrei.')
+      }
+      if (accept && !team) setProposals(await api.getMatchProposals())
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setAnswering(null)
     }
   }
 
@@ -122,7 +165,7 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
       <header>
         <h1 className="page-title">Nu ești în nicio echipă</h1>
         <p className="mt-2 text-muted">
-          O echipă are între 2 și {TEAM_MAX} oameni. Poți s-o faci cu prietenii sau te punem noi cu oameni din coada ta.
+          O echipă are între 2 și {TEAM_MAX} oameni. O poți face cu prietenii sau poți accepta o propunere de la oameni din coada ta.
         </p>
       </header>
 
@@ -159,7 +202,7 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
 
       <Section
         title="Cu oameni din coadă"
-        description="Te punem cu 2–5 oameni care stau la aceeași coadă, au vârsta ta și au ales măcar un artist la fel."
+        description="Propunem o echipă cu oameni de vârsta ta, din aceeași coadă. Nimeni nu intră până când toți acceptă."
       >
         <div className="flex flex-col gap-3">
           {me.is_ghost && (
@@ -186,9 +229,55 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
               </Link>
             </p>
           )}
-          <Button onClick={find} loading={searching} disabled={me.is_ghost}>
-            {searching ? 'Caut în coada ta…' : 'Găsește echipă'}
-          </Button>
+          {proposal ? (
+            <div className="rounded-2xl bg-surface-2 p-4">
+              <div className="flex items-center gap-3">
+                <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: proposal.color }} aria-hidden />
+                <div>
+                  <h3 className="font-semibold">{proposal.team_name}</h3>
+                  <p className="text-sm text-muted">Propusă de {proposal.created_by_name}</p>
+                </div>
+              </div>
+              <ul className="mt-3 flex flex-col gap-2">
+                {proposal.members.map((member) => (
+                  <li key={member.user_id} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="truncate">{member.display_name}{member.user_id === me.id ? ' (tu)' : ''}</span>
+                    <span className={member.status === 'accepted' ? 'text-ok' : 'text-muted'}>
+                      {member.status === 'accepted' ? 'A acceptat' : member.user_id === me.id ? 'Răspunde tu' : 'În așteptare'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {myProposalMember?.status === 'pending' ? (
+                <div className="mt-4 flex gap-2">
+                  <Button variant="secondary" className="flex-1" disabled={!!answering} onClick={() => respondToMatch(false)}>
+                    Refuz
+                  </Button>
+                  <Button className="flex-1" loading={answering === proposal.id} disabled={!!answering} onClick={() => respondToMatch(true)}>
+                    Accept și intru
+                  </Button>
+                </div>
+              ) : (
+                <p role="status" className="mt-4 text-sm text-muted">Ai acceptat. Vei intra când toți ceilalți acceptă.</p>
+              )}
+            </div>
+          ) : (
+            <>
+              <label htmlFor="match-team-name" className="text-sm font-medium">Alege un nume pentru echipă nouă</label>
+              <input
+                id="match-team-name"
+                value={matchTeamName}
+                maxLength={TEAM_NAME_MAX}
+                onChange={(e) => setMatchTeamName(e.target.value)}
+                placeholder={`${TEAM_NAME_MIN}–${TEAM_NAME_MAX} caractere`}
+                className={inputClass}
+              />
+              <p className="text-xs text-muted">Dacă te alături unei echipe existente, îi poți schimba numele după ce intri.</p>
+              <Button onClick={find} loading={searching} disabled={me.is_ghost || matchTeamName.trim().length < TEAM_NAME_MIN}>
+                {searching ? 'Caut în coada ta…' : 'Găsește echipă'}
+              </Button>
+            </>
+          )}
         </div>
       </Section>
 
@@ -226,7 +315,7 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
             </div>
           </form>
         ) : (
-          <Button variant="secondary" className="w-full" onClick={() => setCreating(true)}>
+          <Button variant="secondary" className="w-full" disabled={!!proposal} onClick={() => setCreating(true)}>
             Creează o echipă
           </Button>
         )}
@@ -243,11 +332,13 @@ function TeamView({
   team,
   me,
   onLeft,
+  onRenamed,
   onProfile,
 }: {
   team: Team
   me: Profile
   onLeft: () => void
+  onRenamed: (team: Team) => void
   onProfile: (p: Profile) => void
 }) {
   // lista e a celui care raportează (pe același telefon pot intra mai mulți, cu bilete diferite)
@@ -258,6 +349,9 @@ function TeamView({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [editingName, setEditingName] = useState(false)
+  const [teamName, setTeamName] = useState(team.name)
+  const [savingName, setSavingName] = useState(false)
 
   const members = team.members.filter((m) => !hidden.includes(m.user_id))
   const mine = new Set(me.artists)
@@ -283,6 +377,19 @@ function TeamView({
     }
   }
 
+  async function rename() {
+    setSavingName(true)
+    setError(null)
+    try {
+      onRenamed(await api.renameTeam(teamName))
+      setEditingName(false)
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setSavingName(false)
+    }
+  }
+
   async function report(member: TeamMember, reason: string) {
     await api.reportUser(member.user_id, reason)
     const next = [...new Set([...hidden, member.user_id])]
@@ -305,6 +412,26 @@ function TeamView({
           </p>
         </div>
         <h1 className="page-title mt-5 break-words">{team.name}</h1>
+        {editingName ? (
+          <form
+            className="mt-3 flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              rename()
+            }}
+          >
+            <label htmlFor="rename-team" className="text-sm font-medium">Numele echipei</label>
+            <input id="rename-team" value={teamName} maxLength={TEAM_NAME_MAX} onChange={(e) => setTeamName(e.target.value)} className={inputClass} />
+            <div className="flex gap-2">
+              <Button type="button" variant="secondary" className="flex-1" onClick={() => setEditingName(false)}>Anulează</Button>
+              <Button type="submit" className="flex-1" loading={savingName} disabled={teamName.trim().length < TEAM_NAME_MIN}>Salvează</Button>
+            </div>
+          </form>
+        ) : (
+          <button type="button" className="mt-2 text-sm font-medium text-accent-ink underline underline-offset-2" onClick={() => { setTeamName(team.name); setEditingName(true) }}>
+            Schimbă numele echipei
+          </button>
+        )}
         <div className="mt-5 flex items-center gap-3">
           <div className="flex -space-x-2" aria-hidden>
             {members.slice(0, 6).map((m) => (

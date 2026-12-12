@@ -51,7 +51,6 @@ export default function MapScreen() {
   const [player, setPlayer] = useState<PlayerMarker | null>(null);
   const [challenging, setChallenging] = useState(false);
   const navigate = useNavigate();
-  const [finding, setFinding] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [leaflet, setLeaflet] = useState<LeafletMap | null>(null);
   const [toast, setToast] = useState<ToastMsg | null>(null);
@@ -62,7 +61,12 @@ export default function MapScreen() {
   const myFestivalName = (festivals as Festival[]).find((f) => f.id === me?.festival_id)?.name ?? festival.name;
   const teamsAllowed = !!me && me.age_group !== '14_15' && !otherFestival; // 14–15: fără hartă cu persoane
 
-  useEffect(() => { api.getMyTeam().then(setMyTeam).catch(() => {}); }, []);
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = api.onTeam((team) => active && setMyTeam(team));
+    api.getMyTeam().then((team) => active && setMyTeam(team)).catch((error) => say(errorText(error), 'error'));
+    return () => { active = false; unsubscribe(); };
+  }, [say]);
 
   const { data: densityList, error: densityError } = useQueueDensity();
   const density = useMemo(() => {
@@ -73,7 +77,7 @@ export default function MapScreen() {
     }
     return m;
   }, [densityList]);
-  const { data: teamMarkers, refresh: refreshMarkers } = useTeamMarkers(teamsAllowed);
+  const { data: teamMarkers } = useTeamMarkers(teamsAllowed);
   const { data: playerMarkers } = usePlayerMarkers(teamsAllowed);
   const { data: positions, refresh: refreshPositions } = useTeammatePositions(teamsAllowed);
 
@@ -128,22 +132,6 @@ export default function MapScreen() {
     } catch (err) {
       back();
       say(errorText(err), 'error');
-    }
-  };
-
-  const findTeam = async () => {
-    setFinding(true);
-    try {
-      const team = await api.findTeam();
-      if (!team) { say('Încă nu e nimeni compatibil, încearcă în câteva minute'); return; }
-      setMyTeam(team);
-      setTeamOpen(true);
-      refreshMarkers();
-      refreshPositions();
-    } catch (e) {
-      say(errorText(e), 'error');
-    } finally {
-      setFinding(false);
     }
   };
 
@@ -237,7 +225,7 @@ export default function MapScreen() {
               <span className="h-3 w-3 rounded-full" style={{ background: myTeam.color }} aria-hidden /> {myTeam.name} · {myTeam.members.length} {myTeam.members.length === 1 ? 'membru' : 'membri'}
             </button>
           ) : (
-            <Button onClick={findTeam} loading={finding} className="mx-auto flex min-h-14 w-full max-w-md">Găsește echipă</Button>
+            <Button onClick={() => navigate('/team')} className="mx-auto flex min-h-14 w-full max-w-md">Găsește sau acceptă o echipă</Button>
           )}
         </div>
       )}

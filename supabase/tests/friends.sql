@@ -76,10 +76,12 @@ insert into public.queues (id, festival_id, name, type, polygon, anchor, capacit
 values ('q-test', 'nibiru', 'Coadă test', 'food', '[[0,0],[10,0],[10,10]]'::jsonb, '[5,5]'::jsonb, 10, 1)
 on conflict (id) do nothing;
 insert into public.positions (user_id, queue_id, x, y) values ('00000000-0000-0000-0000-000000000001', 'q-test', 5, 5);
-select pg_temp.as_user('00000000-0000-0000-0000-000000000001', 'select public.match_queue()') = 'OK ' as tudor_nu_intra_la_prieteni;
+select pg_temp.as_user('00000000-0000-0000-0000-000000000001', $$select public.match_queue('Numele lui Tudor')$$) = 'OK ' as tudor_nu_intra_la_prieteni;
 
 \echo '--- clientul nu atinge tabelele direct'
 select has_table_privilege('authenticated', 'public.friends', 'select') = false as friends_fara_select,
-       has_table_privilege('authenticated', 'public.team_invites', 'insert') = false as invites_fara_insert;
+       has_table_privilege('authenticated', 'public.team_invites', 'insert') = false as invites_fara_insert,
+       has_table_privilege('authenticated', 'public.team_match_proposals', 'select') = false as proposals_fara_select,
+       has_table_privilege('authenticated', 'public.team_match_proposal_members', 'insert') = false as proposal_members_fara_insert;
 
 rollback;

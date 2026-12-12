@@ -6,13 +6,22 @@ import { festival, queues } from '../../data/festivals/nibiru'
 import { pointInPolygon } from '../../lib/geo'
 import type { PixelTuple } from '../../lib/mapCoords'
 import { hashString } from '../../lib/rng'
+import { uuid } from '../../lib/uuid'
 import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type MemberPosition, type PlayerMarker, type Profile, type Team, type TeamMarker } from '../../types'
+import {
+  ApiError,
+  type MemberPosition,
+  type PlayerMarker,
+  type Profile,
+  type Team,
+  type TeamMatchProposal,
+  type TeamMarker,
+} from '../../types'
 import userArtists from '../user/data/artists.json'
 import { currentProfile } from '../user/api.mock.user'
 import {
-  DENSITY_TICK_MS, TEAM_COLORS, TEAM_NAMES, centerOf, commonArtists, densityFor, generateWorld, jaccard,
+  DENSITY_TICK_MS, TEAM_COLORS, centerOf, commonArtists, densityFor, generateWorld, jaccard,
   type MockTeam,
 } from './mock/world'
 
@@ -30,13 +39,39 @@ interface Stored {
   positions: Record<string, { queue_id: string; x: number; y: number }>
   teamOf: Record<string, string>
   created: MockTeam[]
+  proposals: Record<string, StoredMatchProposal>
+  renamed: Record<string, string>
 }
-const stored = load<Stored>(STATE_KEY, { positions: {}, teamOf: {}, created: [] })
+interface StoredMatchProposal {
+  id: string
+  team_name: string
+  color: string
+  queue_id: string
+  age_group: Profile['age_group']
+  created_by: string
+  created_by_name: string
+  member_ids: string[]
+  participant_ids: string[]
+  accepted_ids: string[]
+  target_team_id: string | null
+  expires_at: number
+  active: boolean
+}
+const stored = load<Stored>(STATE_KEY, { positions: {}, teamOf: {}, created: [], proposals: {}, renamed: {} })
+stored.proposals ??= {}
+stored.renamed ??= {}
+for (const proposal of Object.values(stored.proposals)) {
+  proposal.expires_at ??= Date.now() + 10 * 60 * 1000
+}
 // Reaplică peste lumea deterministă echipele create și membrii reali adăugați la refresh.
 for (const t of stored.created) {
   if (world.teams.some((w) => w.id === t.id)) continue
   world.teams.push(t)
   for (const id of t.member_ids) { const b = botById.get(id); if (b) b.team_id = t.id }
+}
+for (const t of world.teams) {
+  const name = stored.renamed[t.id]
+  if (name) t.name = name
 }
 for (const [userId, teamId] of Object.entries(stored.teamOf)) {
   const t = world.teams.find((w) => w.id === teamId)
@@ -167,46 +202,200 @@ export const mapMock: MapApi = {
 }
 
 /**
- * match-queue pe lumea mock a hărții: oglinda lui match_user din plan (filtru coadă + grupă ÎNAINTE de scor,
- * apoi Jaccard; echipă existentă cu loc, altfel echipă nouă cu cei mai compatibili 1–4 oameni fără echipă).
+ * Match proposal pe lumea mock: filtru coadă + grupă înainte de scor, apoi Jaccard.
+ * O propunere existentă poate primi un singur candidat; una nouă include 1–4 oameni solo.
  * E aici pentru că are nevoie de boții și pozițiile de pe hartă; features/team îl folosește în teamMock.
  */
-export async function findTeamInMapWorld(): Promise<Team | null> {
+function proposalForUser(proposal: StoredMatchProposal, self: Profile): TeamMatchProposal {
+  return {
+    id: proposal.id,
+    team_name: proposal.team_name,
+    color: proposal.color,
+    queue_id: proposal.queue_id,
+    age_group: proposal.age_group,
+    created_by: proposal.created_by,
+    created_by_name: proposal.created_by_name,
+    members: proposal.member_ids.map((id) => {
+      const member = memberInfo(id, self)
+      return {
+        user_id: id,
+        display_name: member?.display_name ?? 'Participant',
+        status: proposal.accepted_ids.includes(id) ? 'accepted' : 'pending',
+      }
+    }),
+  }
+}
+
+function activeProposalFor(userId: string): StoredMatchProposal | undefined {
+  return Object.values(stored.proposals).find((p) => p.active && p.participant_ids.includes(userId))
+}
+
+function expireProposals() {
+  let changed = false
+  for (const proposal of Object.values(stored.proposals)) {
+    if (proposal.active && proposal.expires_at <= Date.now()) {
+      proposal.active = false
+      changed = true
+    }
+  }
+  if (changed) persist()
+}
+
+function finishProposal(proposal: StoredMatchProposal, self: Profile): Team | null {
+  if (!proposal.active || proposal.participant_ids.some((id) => !proposal.accepted_ids.includes(id))) return null
+  let team = proposal.target_team_id
+    ? world.teams.find((candidate) => candidate.id === proposal.target_team_id)
+    : undefined
+  const otherReservations = team
+    ? Object.values(stored.proposals).filter((candidate) =>
+        candidate.active && candidate.id !== proposal.id && candidate.target_team_id === team?.id,
+      ).length
+    : 0
+  if (proposal.target_team_id && (!team || team.member_ids.length + otherReservations >= MAX_TEAM)) {
+    proposal.active = false
+    persist()
+    return null
+  }
+  const isNewTeam = !proposal.target_team_id
+  if (!team) {
+    if (proposal.participant_ids.some((id) => stored.teamOf[id])) {
+      proposal.active = false
+      persist()
+      return null
+    }
+    team = {
+      id: `team-${world.teams.length + 1}`,
+      name: proposal.team_name,
+      color: proposal.color,
+      queue_id: proposal.queue_id,
+      age_group: proposal.age_group,
+      member_ids: [],
+    }
+    world.teams.push(team)
+  }
+  for (const id of proposal.participant_ids) {
+    if (!team.member_ids.includes(id)) team.member_ids.push(id)
+    stored.teamOf[id] = team.id
+    const bot = botById.get(id)
+    if (bot) bot.team_id = team.id
+  }
+  if (isNewTeam) stored.created.push({ ...team, member_ids: [...team.member_ids] })
+  proposal.active = false
+  persist()
+  return toTeam(team, self)
+}
+
+/** Creates a proposal without assigning any member; everyone listed must accept before membership changes. */
+export async function findTeamInMapWorld(name: string): Promise<TeamMatchProposal | null> {
   await latency()
   const p = me()
+  expireProposals()
+  const pending = activeProposalFor(p.id)
+  if (pending) return proposalForUser(pending, p)
   const pos = stored.positions[p.id]
   if (!pos) throw new ApiError('NOT_IN_QUEUE', 'Intră întâi într-o coadă.')
   if (stored.teamOf[p.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ești deja într-o echipă.')
+  if (p.is_ghost) throw new ApiError('FORBIDDEN', 'Ești în ghost mode. Dezactivează-l din „Eu” ca să intri într-o echipă.')
   const artistsOf = (id: string) => memberInfo(id, p)?.artists ?? []
 
   const existing = world.teams
-    .filter((t) => t.queue_id === pos.queue_id && t.age_group === p.age_group && t.member_ids.length < MAX_TEAM)
+    .filter((t) =>
+      t.queue_id === pos.queue_id &&
+      t.age_group === p.age_group &&
+      t.member_ids.length + Object.values(stored.proposals).filter(
+        (proposal) => proposal.active && proposal.target_team_id === t.id,
+      ).length < MAX_TEAM,
+    )
     .map((t) => ({ t, score: t.member_ids.reduce((s, id) => s + jaccard(artistsOf(id), p.artists), 0) / t.member_ids.length }))
     .sort((a, b) => b.score - a.score || b.t.member_ids.length - a.t.member_ids.length)[0]?.t
-  if (existing) {
-    existing.member_ids.push(p.id)
-    stored.teamOf[p.id] = existing.id
-    persist()
-    return toTeam(existing, p)
-  }
-
-  const partners = world.bots
-    .filter((b) => b.queue_id === pos.queue_id && b.age_group === p.age_group && !b.is_ghost && !b.team_id)
+  const existingMembers = existing?.member_ids ?? []
+  const partners = existing ? [] : world.bots
+    .filter((b) =>
+      b.queue_id === pos.queue_id &&
+      b.age_group === p.age_group &&
+      !b.is_ghost &&
+      !b.team_id &&
+      !Object.values(stored.proposals).some((proposal) => proposal.active && proposal.participant_ids.includes(b.id)),
+    )
     .sort((a, b) => jaccard(b.artists, p.artists) - jaccard(a.artists, p.artists))
     .slice(0, 4)
-  if (!partners.length) return null
-  const h = hashString(partners.map((b) => b.id).join(','))
-  const team: MockTeam = {
-    id: `team-${world.teams.length + 1}`, name: TEAM_NAMES[h % TEAM_NAMES.length], color: TEAM_COLORS[h % TEAM_COLORS.length],
-    queue_id: pos.queue_id, age_group: p.age_group, member_ids: partners.map((b) => b.id),
+  if (!existing && !partners.length) return null
+  const memberIds = existing
+    ? [...existingMembers, p.id]
+    : [p.id, ...partners.map((b) => b.id)]
+  const proposal: StoredMatchProposal = {
+    id: `match-${uuid()}`,
+    team_name: existing?.name ?? name,
+    color: existing?.color ?? TEAM_COLORS[hashString(memberIds.join(',')) % TEAM_COLORS.length],
+    queue_id: pos.queue_id,
+    age_group: p.age_group,
+    created_by: p.id,
+    created_by_name: p.display_name,
+    member_ids: memberIds,
+    participant_ids: existing ? [p.id] : memberIds,
+    accepted_ids: existing ? [...existingMembers] : [],
+    target_team_id: existing?.id ?? null,
+    expires_at: Date.now() + 10 * 60 * 1000,
+    active: true,
   }
-  partners.forEach((b) => { b.team_id = team.id })
-  world.teams.push(team)
-  stored.created.push({ ...team, member_ids: [...team.member_ids] })
-  team.member_ids.push(p.id)
-  stored.teamOf[p.id] = team.id
+  stored.proposals[proposal.id] = proposal
   persist()
-  return toTeam(team, p)
+  return proposalForUser(proposal, p)
+}
+
+export function getMatchProposalsInMapWorld(): TeamMatchProposal[] {
+  expireProposals()
+  const p = currentProfile()
+  if (!p) return []
+  return Object.values(stored.proposals)
+    .filter((proposal) => proposal.active && proposal.participant_ids.includes(p.id))
+    .map((proposal) => proposalForUser(proposal, p))
+}
+
+export function getMatchReservationCount(teamId: string): number {
+  expireProposals()
+  return Object.values(stored.proposals).filter(
+    (proposal) => proposal.active && proposal.target_team_id === teamId,
+  ).length
+}
+
+export function respondMatchProposalInMapWorld(proposalId: string, accept: boolean): Team | null {
+  expireProposals()
+  const p = me()
+  const proposal = stored.proposals[proposalId]
+  if (!proposal?.active || !proposal.participant_ids.includes(p.id)) {
+    throw new ApiError('BAD_INPUT', 'Propunerea nu mai este disponibilă.')
+  }
+  if (!accept) {
+    proposal.active = false
+    persist()
+    return null
+  }
+  if (!proposal.accepted_ids.includes(p.id)) proposal.accepted_ids.push(p.id)
+  return finishProposal(proposal, p)
+}
+
+/** Mock bots accept after a short delay so the app can demonstrate the unanimous-consent flow. */
+export function acceptMockMatchBots(proposalId: string): Team | null {
+  expireProposals()
+  const proposal = stored.proposals[proposalId]
+  const p = currentProfile()
+  if (!p || !proposal?.active) return null
+  for (const id of proposal.participant_ids) {
+    if (id !== proposal.created_by && botById.has(id) && !proposal.accepted_ids.includes(id)) {
+      proposal.accepted_ids.push(id)
+    }
+  }
+  return finishProposal(proposal, p)
+}
+
+export function renameTeamInMapWorld(teamId: string, name: string) {
+  const team = world.teams.find((candidate) => candidate.id === teamId)
+  if (team) team.name = name
+  stored.renamed[teamId] = name
+  const created = stored.created.find((candidate) => candidate.id === teamId)
+  if (created) created.name = name
+  persist()
 }
 
 /** Echipa utilizatorului curent din lumea mock (sau null). */
@@ -242,6 +431,8 @@ export function leaveTeamInMapWorld() {
   if (!p || !teamId) return
   const t = world.teams.find((w) => w.id === teamId)
   if (t) t.member_ids = t.member_ids.filter((id) => id !== p.id)
+  const created = stored.created.find((team) => team.id === teamId)
+  if (created) created.member_ids = created.member_ids.filter((id) => id !== p.id)
   delete stored.teamOf[p.id]
   persist()
 }

@@ -66,7 +66,8 @@ Rămân Edge Functions doar unde e nevoie de un secret sau de un serviciu extern
 | Plan (Edge Function) | Implementare |
 |---|---|
 | `join-queue` | `join_queue(p_queue, p_x, p_y)` |
-| `match-queue` | `match_queue()` → `match_user(uid)` |
+| `match-queue` | `match_queue(p_name)` creates a proposal; `get_match_proposals()` and `respond_match_proposal(p_proposal, p_accept)` handle unanimous consent |
+| `rename-team` | `rename_team(p_name)` |
 | `battle-challenge` / `battle-respond` | `battle_challenge(p_team)`, `battle_respond(p_battle, p_accept)` |
 | `battle_question` | `battle_question(p_battle)` (fără câmpul `correct`) |
 | `submit-answer` / `battle-next` | `submit_answer(p_battle, p_idx, p_choice)`, `battle_next(p_battle)` |

@@ -1,5 +1,5 @@
-// Echipa pe Supabase (BE-06): findTeam prin RPC-ul match_queue din
-// supabase/migrations/20261212150000_match.sql. Aceleași tipuri și erori ca api.mock.team.ts
+// Echipa pe Supabase (BE-06): matching, propuneri și acceptare prin RPC-uri.
+// Aceleași tipuri și erori ca api.mock.team.ts
 // (NOT_IN_QUEUE, ALREADY_IN_TEAM, FORBIDDEN pentru ghost, UNAUTHENTICATED).
 // getMyTeam prin RPC-ul get_my_team (20261212180000_realtime.sql), getLeaderboard citește teams prin RLS,
 // reportUser scrie în reports prin politica „report as me”; prietenii și echipele de prieteni prin RPC-urile
@@ -7,13 +7,23 @@
 import { supabase } from '../../lib/supabase'
 import { toApiError } from '../../services/supabase-errors'
 import type { Api, Unsubscribe } from '../../services/api'
-import { ApiError, type Friend, type LeaderboardEntry, type Team, type TeamInvite } from '../../types'
+import {
+  ApiError,
+  type Friend,
+  type LeaderboardEntry,
+  type Team,
+  type TeamInvite,
+  type TeamMatchProposal,
+} from '../../types'
 
 export type TeamSupabaseApi = Pick<
   Api,
   | 'findTeam'
+  | 'getMatchProposals'
+  | 'respondMatchProposal'
   | 'getMyTeam'
   | 'leaveTeam'
+  | 'renameTeam'
   | 'reportUser'
   | 'onTeam'
   | 'getFriendCode'
@@ -90,11 +100,39 @@ export function toTeam(raw: unknown): Team | null {
   }
 }
 
+function toMatchProposal(raw: unknown): TeamMatchProposal | null {
+  if (raw == null) return null
+  const proposal = raw as Partial<TeamMatchProposal>
+  return {
+    id: String(proposal.id),
+    team_name: String(proposal.team_name),
+    color: String(proposal.color),
+    queue_id: String(proposal.queue_id),
+    age_group: proposal.age_group as TeamMatchProposal['age_group'],
+    created_by: String(proposal.created_by),
+    created_by_name: String(proposal.created_by_name),
+    members: (proposal.members ?? []).map((member) => ({
+      user_id: String(member.user_id),
+      display_name: String(member.display_name),
+      status: member.status === 'accepted' ? 'accepted' : 'pending',
+    })),
+  }
+}
+
 export const teamSupabase: TeamSupabaseApi = {
-  async findTeam() {
-    const { data, error } = await supabase().rpc('match_queue')
+  async findTeam(name) {
+    const { data, error } = await supabase().rpc('match_queue', { p_name: name })
     if (error) throw toApiError(error)
-    return requestIcebreaker(toTeam(data))
+    return toMatchProposal(data)
+  },
+
+  async getMatchProposals() {
+    const proposals = await rpc<unknown[] | null>('get_match_proposals')
+    return (proposals ?? []).map((proposal) => toMatchProposal(proposal)!)
+  },
+
+  async respondMatchProposal(proposalId, accept) {
+    return requestIcebreaker(toTeam(await rpc('respond_match_proposal', { p_proposal: proposalId, p_accept: accept })))
   },
 
   async getMyTeam() {
@@ -104,6 +142,10 @@ export const teamSupabase: TeamSupabaseApi = {
   async leaveTeam() {
     const { error } = await supabase().rpc('leave_team')
     if (error) throw toApiError(error)
+  },
+
+  async renameTeam(name) {
+    return toTeam(await rpc('rename_team', { p_name: name }))!
   },
 
   // Insert direct în reports: politica „report as me” (20261212160000_rls.sql) cere ca cel raportat să fie

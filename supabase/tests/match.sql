@@ -73,25 +73,57 @@ select pg_temp.person('a0000000-0000-4000-8000-000000000006', 'Ioana', '16_17', 
 select pg_temp.person('a0000000-0000-4000-8000-000000000007', 'Ghost', '16_17',  '{Ian,"Bogdan DLP","Travis Scott",Azteca,Nane}', 'test-poarta-2');
 update public.profiles set is_ghost = true where id = 'a0000000-0000-4000-8000-000000000007';
 
--- Ana apasă „Găsește echipă” din aplicație: rol authenticated, JWT cu sub = Ana
-create temp table ana_team (t jsonb);
-grant insert on ana_team to authenticated;
+-- Ana cere o propunere: nimeni nu ajunge în team_members până când toți acceptă.
+create temp table ana_proposal (t jsonb);
+grant insert on ana_proposal to authenticated;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated"}';
-insert into ana_team select public.match_queue();
+insert into ana_proposal select public.match_queue('Neon Crew');
 reset role;
 
-select pg_temp.assert((select t is not null from ana_team), 'Ana: match_queue întoarce o echipă');
+select pg_temp.assert((select t is not null from ana_proposal), 'Ana: match_queue întoarce o propunere');
 select pg_temp.assert(
-  (select array_agg(m->>'display_name' order by ord) from ana_team, jsonb_array_elements(t->'members') with ordinality as x(m, ord))
-    = array['Ana', 'Radu', 'Mara', 'Dan'],
-  'Ana: echipa e Ana, Radu, Mara, Dan (în ordinea compatibilității)');
+  (select t->>'team_name' = 'Neon Crew' and
+          array(select m->>'display_name' from jsonb_array_elements(t->'members') as members(m) order by m->>'display_name')
+            = array['Ana', 'Dan', 'Mara', 'Radu']
+   from ana_proposal),
+  'Ana: propunerea păstrează numele ales și toți candidații compatibili');
 select pg_temp.assert(
-  not exists (select 1 from public.team_members where user_id = 'a0000000-0000-4000-8000-000000000005'),
-  'Ana: Vlad (18_plus, Jaccard 0.80) nu intră');
+  not exists (select 1 from public.team_members where user_id in (
+    'a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002',
+    'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000004')),
+  'Ana: nimeni nu intră înainte de acceptarea tuturor');
 select pg_temp.assert(
   not exists (select 1 from public.team_members where user_id in ('a0000000-0000-4000-8000-000000000006', 'a0000000-0000-4000-8000-000000000007')),
-  'Ana: nici omul din altă coadă, nici cel în ghost mode');
+  'Ana: omul din altă coadă și cel în ghost mode nu sunt propuși');
+
+do $$
+declare candidate record;
+begin
+  for candidate in
+    select user_id from public.team_match_proposal_members
+     where proposal_id = ((select t->>'id' from ana_proposal))::uuid
+     order by user_id
+  loop
+    perform set_config('request.jwt.claims', json_build_object('sub', candidate.user_id, 'role', 'authenticated')::text, true);
+    perform public.respond_match_proposal(((select t->>'id' from ana_proposal))::uuid, true);
+    if exists (
+      select 1 from public.team_match_proposal_members
+       where proposal_id = ((select t->>'id' from ana_proposal))::uuid and status <> 'accepted'
+    ) then
+      perform pg_temp.assert(
+        not exists (select 1 from public.team_members where user_id in (
+          'a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002',
+          'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000004')),
+        'Ana: acceptarea parțială nu adaugă membri');
+    end if;
+  end loop;
+end $$;
+
+create temp table ana_team (t jsonb);
+insert into ana_team
+select public.team_json(tm.team_id, 'a0000000-0000-4000-8000-000000000001')
+  from public.team_members tm where tm.user_id = 'a0000000-0000-4000-8000-000000000001';
 select pg_temp.assert(
   (select array(select jsonb_array_elements_text(t->'common_artists') order by 1) from ana_team)
     = array['Azteca', 'Ian', 'Nane', 'Oscar', 'Travis Scott'],
@@ -99,13 +131,36 @@ select pg_temp.assert(
 select pg_temp.assert(
   (select t->>'queue_id' = 'test-poarta-2' and t->>'age_group' = '16_17' and (t->>'score')::int = 0
           and t->'icebreaker' = 'null'::jsonb and t->>'origin' = 'matching' and t->'pending_invites' = '[]'::jsonb
+          and t->>'name' = 'Neon Crew'
           and t->>'color' ~ '^#[0-9A-F]{6}$' and length(t->>'name') > 0
           and (t->>'id')::uuid is not null
    from ana_team),
-  'Ana: forma Team (id, name, color, queue_id, age_group, score, icebreaker, origin, pending_invites)');
+  'Ana: acceptarea tuturor creează Team cu numele ales');
 select pg_temp.assert(
   (select array(select jsonb_object_keys(t->'members'->0) order by 1) from ana_team) = array['display_name', 'user_id'],
   'Ana: members[] = {user_id, display_name}, fără alte câmpuri');
+
+create temp table renamed_team (t jsonb);
+grant insert on renamed_team to authenticated;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated"}';
+insert into renamed_team select public.rename_team('Neon Stars');
+reset role;
+select pg_temp.assert(
+  (select t->>'name' = 'Neon Stars' from renamed_team),
+  'Ana: un membru poate redenumi echipa');
+
+select pg_temp.person('a0000000-0000-4000-8000-000000000009', 'Decliner', '16_17', '{Ian,Nane,Azteca}', 'test-poarta-2');
+create temp table declined_proposal (t jsonb);
+grant insert, select on declined_proposal to authenticated;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000009","role":"authenticated"}';
+insert into declined_proposal select public.match_queue('Ignored Name');
+select public.respond_match_proposal((select (t->>'id')::uuid from declined_proposal), false);
+reset role;
+select pg_temp.assert(
+  not exists (select 1 from public.team_members where user_id = 'a0000000-0000-4000-8000-000000000009'),
+  'Refuzul: utilizatorul nu este adăugat în echipă');
 
 -- a doua apăsare: ALREADY_IN_TEAM
 select pg_temp.assert(pg_temp.match_error('a0000000-0000-4000-8000-000000000001') = 'ALREADY_IN_TEAM', 'Ana: al doilea apel -> ALREADY_IN_TEAM');
@@ -232,7 +287,7 @@ begin
   end;
   set local role anon;
   begin
-    perform public.match_queue();
+    perform public.match_queue('Team Test');
     raise exception 'FAIL: anon a putut apela match_queue';
   exception when insufficient_privilege then null;
   end;
@@ -241,8 +296,14 @@ begin
 end $$;
 
 select pg_temp.assert(
-  has_function_privilege('authenticated', 'public.match_queue()', 'execute'),
+  has_function_privilege('authenticated', 'public.match_queue(text)', 'execute'),
   'drepturi: authenticated poate apela match_queue');
+select pg_temp.assert(
+  has_function_privilege('authenticated', 'public.get_match_proposals()', 'execute')
+  and has_function_privilege('authenticated', 'public.respond_match_proposal(uuid, boolean)', 'execute')
+  and has_function_privilege('authenticated', 'public.rename_team(text)', 'execute')
+  and not has_table_privilege('authenticated', 'public.team_match_proposal_members', 'select'),
+  'drepturi: API-ul propunerilor e expus fără acces direct la tabel');
 
 \echo 'match.sql: toate testele au trecut'
 rollback;
