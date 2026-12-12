@@ -135,6 +135,28 @@ export interface Battle {
   mode?: BattleMode
 }
 
+/** Cine e de partea cealaltă a unui battle: o echipă (nume, culoare, câți membri) sau un jucător (1 vs 1). */
+export interface BattleOpponent {
+  /** id-ul echipei sau, la 1 vs 1, al jucătorului */
+  id: string
+  name: string
+  color: string
+  size: number
+  avatar_url: string | null
+}
+
+/**
+ * Un battle în care ești acum (așteaptă răspuns sau e în desfășurare), văzut din partea ta.
+ * Îl folosesc ChallengeModal (provocările primite) și intrarea automată în battle la accept.
+ */
+export interface OpenBattle extends Battle {
+  /** 'a' = partea ta a provocat, 'b' = partea ta a fost provocată */
+  my_side: 'a' | 'b'
+  /** doar la 'pending': când expiră provocarea, ora serverului (ISO) */
+  expires_at: string | null
+  opponent: BattleOpponent
+}
+
 /** Un rând din clasament: echipele din festivalul și grupa ta (RLS pe teams), după scor. */
 export interface LeaderboardEntry {
   team_id: string

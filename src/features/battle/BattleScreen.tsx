@@ -10,14 +10,16 @@ import type { PlayerMarker, Team, TeamMarker } from '../../types'
 import { useTeam } from '../team/useTeam'
 import { useSession } from '../user/session'
 import { Avatar } from '../user/Avatar'
+import { serverClockOffset } from '../../lib/supabase'
 import {
+  CURRENT_EVENT,
   loadCurrentBattle,
   saveCurrentBattle,
   startSoloBattle,
   type CurrentBattle,
   type Opponent,
 } from './currentBattle'
-import { QUESTION_SECONDS, TOTAL_QUESTIONS } from './constants'
+import { PENDING_SECONDS, QUESTION_SECONDS, TOTAL_QUESTIONS } from './constants'
 import { useBattle } from './useBattle'
 
 /** Partea ta din scoreboard: echipa ta sau, la 1 vs 1, tu. */
@@ -40,6 +42,14 @@ export function BattleScreen() {
     saveCurrentBattle(c)
     setCurrent(c)
   }
+
+  // battle-ul curent se poate schimba și din afara ecranului (provocare acceptată în ChallengeModal,
+  // battle pornit de un coleg de echipă)
+  useEffect(() => {
+    const onChange = () => setCurrent(loadCurrentBattle())
+    window.addEventListener(CURRENT_EVENT, onChange)
+    return () => window.removeEventListener(CURRENT_EVENT, onChange)
+  }, [])
 
   if (loading || !profile) return <LoadingBlock label="Se încarcă battle-ul" />
 
@@ -146,7 +156,11 @@ function Lobby({
 
 async function challengeTeam(t: TeamMarker): Promise<CurrentBattle> {
   const battle = await api.challenge(t.team_id)
-  return { battleId: battle.id, opponent: { id: t.team_id, name: t.name, color: t.color, size: t.size, mode: 'team' } }
+  return {
+    battleId: battle.id,
+    sentAt: Date.now() + serverClockOffset(),
+    opponent: { id: t.team_id, name: t.name, color: t.color, size: t.size, mode: 'team' },
+  }
 }
 
 function TeamLobby({ team, busy, onChallenge }: { team: Team; busy: string | null; onChallenge: (t: TeamMarker) => void }) {
@@ -335,7 +349,7 @@ function SoloLobby({ minor, busy, onChallenge }: { minor: boolean; busy: string 
 // ── battle în desfășurare ────────────────────────────────────────────────
 
 function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: string; current: CurrentBattle; onClose: () => void }) {
-  const { battle, phase, secondsLeft, question, seen, choices, answer, error } = useBattle(current.battleId)
+  const { battle, phase, secondsLeft, now, question, seen, choices, answer, error } = useBattle(current.battleId)
   const opp = current.opponent
 
   if (!battle) {
@@ -371,7 +385,11 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
 
       {phase === 'declined' && (
         <Centered>
-          <h2 className="text-2xl font-semibold">{solo ? opp.name : `Echipa ${opp.name}`} a refuzat provocarea</h2>
+          <h2 className="text-2xl font-semibold">
+            {current.sentAt !== undefined && now - current.sentAt >= PENDING_SECONDS * 1000 - 1500
+              ? `Provocarea către ${opp.name} a expirat`
+              : `${solo ? opp.name : `Echipa ${opp.name}`} a refuzat provocarea`}
+          </h2>
           <p className="text-muted">{solo ? 'Încearcă alt jucător.' : 'Încearcă altă echipă.'}</p>
           <Button className="w-full" onClick={onClose}>
             Înapoi în lobby

@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { Icon, type IconName } from './icons'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -17,7 +17,7 @@ export function Button({
   icon,
   children,
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; icon?: IconName }) {
+}: ComponentPropsWithRef<'button'> & { variant?: Variant; loading?: boolean; icon?: IconName }) {
   return (
     <button
       {...rest}

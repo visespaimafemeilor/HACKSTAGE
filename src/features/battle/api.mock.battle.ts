@@ -13,11 +13,11 @@ import { uuid } from '../../lib/uuid'
 import { emitMockChange } from '../../lib/realtime'
 import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type Battle, type LeaderboardEntry, type Team } from '../../types'
+import { ApiError, type Battle, type BattleMode, type BattleOpponent, type LeaderboardEntry, type OpenBattle, type Team } from '../../types'
 import { mapMock } from '../map/api.mock.map'
 import { addTeamScore } from '../team/api.mock.team'
 import { currentProfile } from '../user/api.mock.user'
-import { QUESTION_SECONDS, REVEAL_SECONDS, TOTAL_QUESTIONS } from './constants'
+import { PENDING_SECONDS, QUESTION_SECONDS, REVEAL_SECONDS, TOTAL_QUESTIONS } from './constants'
 import { z } from 'zod'
 import nibiruQuestions from '../../data/festivals/nibiru/questions.json'
 import { QuestionSchema } from '../../data/schemas'
@@ -33,6 +33,7 @@ export type BattleApi = Pick<
   | 'nextQuestion'
   | 'getBattle'
   | 'getIncomingChallenges'
+  | 'getOpenBattles'
   | 'getLeaderboard'
 >
 
@@ -49,6 +50,8 @@ function questionBank(festivalId: string | undefined): MockQuestion[] {
 
 const INTRO_SECONDS = 3 // între „acceptat” și prima întrebare
 const ACCEPT_AFTER_MS = 2500 // echipa de boți acceptă singură (RT-08)
+const PENDING_MS = PENDING_SECONDS * 1000 // o provocare fără răspuns expiră
+const NEVER = Number.MAX_SAFE_INTEGER // provocare primită: acceptă doar omul (JSON nu știe Infinity)
 const ANSWER_GRACE_MS = 300 // toleranță pentru latența rețelei la ultimul moment
 const BOT_ACCURACY_MINE = 0.6
 const BOT_ACCURACY_OPPONENT = 0.55
@@ -57,6 +60,8 @@ interface StoredBattle extends Battle {
   festival_id?: string // ce set de întrebări folosește
   questions: number[] // indici în setul festivalului
   accept_at: number // ms
+  created_at?: number // ms; lipsă la battle-urile vechi
+  opp?: BattleOpponent // adversarul, din partea mea
   my_side: 'a' | 'b'
   my_members: number
   opp_members: number
@@ -64,6 +69,8 @@ interface StoredBattle extends Battle {
 }
 
 // ── utilitare ────────────────────────────────────────────────────────────
+
+const SOLO_OPP_COLOR = '#E2358E'
 
 const iso = (ms: number) => new Date(ms).toISOString()
 const ms = (isoDate: string) => new Date(isoDate).getTime()
@@ -98,8 +105,13 @@ function store(b: StoredBattle) {
   const isNew = !all[b.id]
   all[b.id] = b
   save(BATTLES_KEY, all)
-  // ce ar trimite Postgres Changes pe tabelul battles (src/lib/realtime.ts)
-  emitMockChange('battles', isNew ? 'INSERT' : 'UPDATE', { ...toPublic(b) })
+  // ce ar trimite Postgres Changes pe tabelul battles (src/lib/realtime.ts); la 1 vs 1 rândul real are
+  // jucătorii în player_a / player_b, deci și filtrele pe acele coloane trebuie să prindă evenimentul
+  const solo = (b.mode ?? 'team') === 'solo'
+  emitMockChange('battles', isNew ? 'INSERT' : 'UPDATE', {
+    ...toPublic(b),
+    ...(solo ? { player_a: b.team_a, player_b: b.team_b, team_a: null, team_b: null } : {}),
+  })
 }
 
 function toPublic(b: StoredBattle): Battle {
@@ -165,6 +177,10 @@ function scoreRound(b: StoredBattle, roundEnd: number) {
  */
 function advance(b: StoredBattle, now = Date.now()): boolean {
   let changed = false
+  if (b.status === 'pending' && b.created_at !== undefined && now >= b.created_at + PENDING_MS && now < b.accept_at) {
+    b.status = 'declined'
+    changed = true
+  }
   if (b.status === 'pending' && now >= b.accept_at) {
     b.status = 'active'
     b.current_q = 0
@@ -188,6 +204,15 @@ function advance(b: StoredBattle, now = Date.now()): boolean {
   }
   if (changed) store(b)
   return changed
+}
+
+function toOpen(b: StoredBattle): OpenBattle {
+  return {
+    ...toPublic(b),
+    my_side: b.my_side,
+    expires_at: b.status === 'pending' && b.created_at !== undefined ? iso(b.created_at + PENDING_MS) : null,
+    opponent: b.opp ?? { id: b.my_side === 'a' ? b.team_b : b.team_a, name: 'Adversar', color: SOLO_OPP_COLOR, size: b.opp_members, avatar_url: null },
+  }
 }
 
 function pickQuestions(bank: MockQuestion[]): number[] {
@@ -230,6 +255,8 @@ export const battleMock: BattleApi = {
       festival_id: currentProfile()?.festival_id,
       questions: pickQuestions(questionBank(currentProfile()?.festival_id)),
       accept_at: Date.now() + ACCEPT_AFTER_MS,
+      created_at: Date.now(),
+      opp: { id: opponent.team_id, name: opponent.name, color: opponent.color, size: opponent.size, avatar_url: null },
       my_side: 'a',
       my_members: Math.max(1, team.members.length),
       opp_members: Math.max(1, opponent.size),
@@ -273,6 +300,8 @@ export const battleMock: BattleApi = {
       festival_id: me.festival_id,
       questions: pickQuestions(questionBank(me.festival_id)),
       accept_at: Date.now() + ACCEPT_AFTER_MS,
+      created_at: Date.now(),
+      opp: { id: opponent.user_id, name: opponent.name, color: SOLO_OPP_COLOR, size: 1, avatar_url: opponent.avatar_url },
       my_side: 'a',
       my_members: 1,
       opp_members: 1,
@@ -290,6 +319,10 @@ export const battleMock: BattleApi = {
   async respond(battleId: string, accept: boolean) {
     await delay(200)
     const b = getBattle(battleId)
+    advance(b)
+    if (b.my_side !== 'b') throw new ApiError('FORBIDDEN', 'Doar cine e provocat poate răspunde.')
+    // idempotent, ca battle_respond: același răspuns trimis de doi colegi
+    if ((accept && b.status === 'active') || (!accept && b.status === 'declined')) return toPublic(b)
     if (b.status !== 'pending') throw new ApiError('BAD_INPUT', 'Provocarea nu mai așteaptă un răspuns.')
     if (accept) {
       b.accept_at = Date.now()
@@ -348,13 +381,21 @@ export const battleMock: BattleApi = {
   },
 
   async getIncomingChallenges() {
+    return (await battleMock.getOpenBattles()).filter((b) => b.my_side === 'b' && b.status === 'pending')
+  },
+
+  async getOpenBattles() {
     await delay(60)
-    const team = myTeam()
-    if (!team) return []
-    // în mock doar tu provoci (adversarii sunt boți), deci lista e de obicei goală
+    const mine = mySideIds()
     return Object.values(loadBattles())
-      .filter((b) => b.team_b === team.id && b.status === 'pending')
-      .map(toPublic)
+      .filter((b) => mine.has(b.team_a) || mine.has(b.team_b))
+      .map((b) => {
+        advance(b)
+        return b
+      })
+      .filter((b) => b.status === 'pending' || b.status === 'active')
+      .sort((x, y) => (y.created_at ?? 0) - (x.created_at ?? 0))
+      .map(toOpen)
   },
 
   async getLeaderboard() {
@@ -371,4 +412,61 @@ export const battleMock: BattleApi = {
     if (team) rows.push({ team_id: team.id, name: team.name, color: team.color, score: team.score })
     return rows.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
   },
+}
+
+// ── provocare primită, simulată (doar mock) ─────────────────────────────
+
+/**
+ * O echipă de boți (sau, la 1 vs 1, un jucător bot) din grupa ta te provoacă. Pe Supabase asta vine de
+ * la un alt telefon; în mock nu există altcineva, așa că o pornim de aici ca fluxul ChallengeModal
+ * (accept / refuz / expirare) să se poată testa fără backend.
+ * Din consolă: `__quMock.challenge()` sau `__quMock.challenge('solo')`.
+ */
+export async function simulateIncomingChallenge(mode: BattleMode = 'team'): Promise<OpenBattle> {
+  const me = currentProfile()
+  if (!me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
+  const team = myTeam()
+  if (mode === 'team' && !team) throw new ApiError('FORBIDDEN', 'Ai nevoie de o echipă ca să fii provocat pe echipe.')
+  if (busy(mySideIds())) throw new ApiError('BAD_INPUT', 'Ești deja într-un battle în desfășurare.')
+
+  let opp: BattleOpponent
+  if (mode === 'team') {
+    const t = (await mapMock.getTeamMarkers()).find((m) => m.team_id !== team!.id)
+    if (!t) throw new ApiError('BAD_INPUT', 'Nu e nicio altă echipă în grupa ta.')
+    opp = { id: t.team_id, name: t.name, color: t.color, size: t.size, avatar_url: null }
+  } else {
+    const p = (await mapMock.getPlayerMarkers())[0]
+    if (!p) throw new ApiError('BAD_INPUT', 'Nu e niciun jucător solo în grupa ta.')
+    opp = { id: p.user_id, name: p.name, color: SOLO_OPP_COLOR, size: 1, avatar_url: p.avatar_url }
+  }
+
+  const battle: StoredBattle = {
+    id: uuid(),
+    team_a: opp.id,
+    team_b: mode === 'team' ? team!.id : me.id,
+    mode,
+    status: 'pending',
+    current_q: 0,
+    total_q: TOTAL_QUESTIONS,
+    q_ends_at: null,
+    score_a: 0,
+    score_b: 0,
+    winner: null,
+    last_reveal: null,
+    festival_id: me.festival_id,
+    questions: pickQuestions(questionBank(me.festival_id)),
+    accept_at: NEVER,
+    created_at: Date.now(),
+    opp,
+    my_side: 'b',
+    my_members: mode === 'team' ? Math.max(1, team!.members.length) : 1,
+    opp_members: Math.max(1, opp.size),
+    answers: {},
+  }
+  store(battle)
+  return toOpen(battle)
+}
+
+if (import.meta.env?.DEV && typeof window !== 'undefined') {
+  ;(window as unknown as { __quMock: unknown }).__quMock = { challenge: simulateIncomingChallenge }
 }

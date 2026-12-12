@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import type { LiveTopic } from '../../lib/realtime'
 import { useLive } from '../../lib/useLive'
 import { api } from '../../services/api'
-import type { Battle, FestivalId, LeaderboardEntry } from '../../types'
+import type { Battle, FestivalId, LeaderboardEntry, OpenBattle } from '../../types'
 
 const STATUS_RANK: Record<Battle['status'], number> = { pending: 0, active: 1, declined: 2, finished: 2 }
 
@@ -46,16 +46,36 @@ export function useLiveBattle(battleId: string | null) {
 }
 
 /**
- * Provocările primite: battle-uri noi (sau schimbate) unde team_b = echipa mea și care încă așteaptă.
- * `challenge` = cea mai recentă, pentru un modal; `challenges` = toate.
+ * Battle-urile în care sunt acum (pending / active), din partea mea: echipa mea (team_a / team_b) sau eu
+ * la 1 vs 1 (player_a / player_b). Live pe battles, cu polling la 2 s dacă websocket-ul nu merge.
+ * userId fără teamId = fără echipă, doar 1 vs 1.
  */
-export function useIncomingChallenge(teamId: string | null) {
-  const topics = useMemo<LiveTopic[]>(
-    () => (teamId ? [{ table: 'battles', event: '*', filter: `team_b=eq.${teamId}` }] : []),
-    [teamId],
-  )
-  const res = useLive<Battle[]>(teamId ? `incoming:${teamId}` : null, topics, () => api.getIncomingChallenges(), [])
-  return { challenge: res.data[0] ?? null, challenges: res.data, loading: res.loading, error: res.error, transport: res.transport }
+export function useOpenBattles(teamId: string | null, userId: string | null) {
+  const topics = useMemo<LiveTopic[]>(() => {
+    const t: LiveTopic[] = []
+    if (teamId) {
+      t.push({ table: 'battles', event: '*', filter: `team_a=eq.${teamId}` })
+      t.push({ table: 'battles', event: '*', filter: `team_b=eq.${teamId}` })
+    }
+    if (userId) {
+      t.push({ table: 'battles', event: '*', filter: `player_a=eq.${userId}` })
+      t.push({ table: 'battles', event: '*', filter: `player_b=eq.${userId}` })
+    }
+    return t
+  }, [teamId, userId])
+  const key = userId ? `open-battles:${userId}:${teamId ?? '-'}` : null
+  const res = useLive<OpenBattle[]>(key, topics, () => api.getOpenBattles(), [])
+  return { battles: res.data, loading: res.loading, error: res.error, transport: res.transport, refresh: res.refresh }
+}
+
+/**
+ * Provocările primite: unde echipa mea e team_b sau, la 1 vs 1, eu sunt cel provocat, și care încă
+ * așteaptă. `challenge` = cea mai recentă, pentru ChallengeModal; `challenges` = toate.
+ */
+export function useIncomingChallenge(teamId: string | null, userId: string | null = null) {
+  const res = useOpenBattles(teamId, userId)
+  const challenges = useMemo(() => res.battles.filter((b) => b.my_side === 'b' && b.status === 'pending'), [res.battles])
+  return { challenge: challenges[0] ?? null, challenges, loading: res.loading, error: res.error, transport: res.transport }
 }
 
 /** Clasamentul: echipele din festival (RLS: doar grupa ta), după scor. Orice insert / update pe teams. */

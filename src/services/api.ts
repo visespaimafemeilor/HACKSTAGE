@@ -8,6 +8,7 @@ import type {
   MemberPosition,
   Friend,
   LeaderboardEntry,
+  OpenBattle,
   Profile,
   ProfilePatch,
   QueueDensity,
@@ -78,7 +79,12 @@ export interface Api {
   /** Battle-ul, doar citit (nu avansează nimic). FORBIDDEN dacă nu e al echipei tale. */
   getBattle(battleId: string): Promise<Battle>
   /** Provocările care așteaptă răspuns: unde echipa ta e team_b sau, la 1 vs 1, tu ești cel provocat. */
-  getIncomingChallenges(): Promise<Battle[]>
+  getIncomingChallenges(): Promise<OpenBattle[]>
+  /**
+   * Battle-urile în care ești acum (pending sau active), din partea ta, cu adversarul (nume, culoare) și,
+   * la pending, ora de expirare. Provocările expirate trec în 'declined'. Doar din grupa ta.
+   */
+  getOpenBattles(): Promise<OpenBattle[]>
   /** Echipele din festivalul și grupa ta, după scor (descrescător). */
   getLeaderboard(): Promise<LeaderboardEntry[]>
 }

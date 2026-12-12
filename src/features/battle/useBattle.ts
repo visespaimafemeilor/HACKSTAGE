@@ -123,6 +123,8 @@ export function useBattle(battleId: string) {
     battle,
     phase,
     secondsLeft,
+    /** ora serverului (ms), la zi la 200 ms */
+    now,
     /** întrebarea de acum, doar dacă a început runda ei */
     question: phase === 'question' && question?.idx === battle?.current_q ? question : null,
     seen,

@@ -6,7 +6,8 @@
 import { supabase } from '../../lib/supabase'
 import type { Api } from '../../services/api'
 import { toApiError } from '../../services/supabase-errors'
-import { ApiError, type Battle, type BattleMode, type BattleQuestion } from '../../types'
+import { ApiError, type Battle, type BattleMode, type BattleQuestion, type OpenBattle } from '../../types'
+import { avatarUrl } from '../user/api.supabase.user'
 
 export type BattleSupabaseApi = Pick<
   Api,
@@ -18,6 +19,7 @@ export type BattleSupabaseApi = Pick<
   | 'nextQuestion'
   | 'getBattle'
   | 'getIncomingChallenges'
+  | 'getOpenBattles'
 >
 
 /** Rândul brut din tabelul battles. */
@@ -60,6 +62,19 @@ export function rowToBattle(r: BattleRow): Battle {
   }
 }
 
+/** Un element din open_battles(): battle_json + my_side, expires_at, opponent (cu avatar_path). */
+type OpenBattleRow = Omit<OpenBattle, 'opponent'> & {
+  opponent: Omit<OpenBattle['opponent'], 'avatar_url'> & { avatar_path: string | null }
+}
+
+export function toOpenBattle({ opponent: { avatar_path, ...o }, ...b }: OpenBattleRow): OpenBattle {
+  return { ...b, mode: b.mode ?? 'team', opponent: { ...o, size: Number(o.size), avatar_url: avatarUrl(avatar_path) } }
+}
+
+async function fetchOpenBattles(): Promise<OpenBattle[]> {
+  return ((await rpc<OpenBattleRow[] | null>('open_battles', {})) ?? []).map(toOpenBattle)
+}
+
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase().rpc(fn, args)
   if (error) throw toApiError(error)
@@ -85,20 +100,10 @@ export const battleSupabase: BattleSupabaseApi = {
     return rowToBattle(data as BattleRow)
   },
 
+  // open_battles(): RLS nu arată profilul unui jucător din afara echipei, deci adversarul vine de la server
   async getIncomingChallenges() {
-    const sb = supabase()
-    const [{ data: team, error: teamError }, { data: auth }] = await Promise.all([sb.rpc('my_team'), sb.auth.getSession()])
-    if (teamError) throw toApiError(teamError)
-    const uid = auth.session?.user.id
-    const sides = [team && `team_b.eq.${team as string}`, uid && `player_b.eq.${uid}`].filter(Boolean)
-    if (sides.length === 0) return []
-    const { data, error } = await sb
-      .from('battles')
-      .select(BATTLE_COLS)
-      .or(sides.join(','))
-      .eq('status', 'pending')
-      .order('created_at', { ascending: false })
-    if (error) throw toApiError(error)
-    return ((data ?? []) as BattleRow[]).map(rowToBattle)
+    return (await fetchOpenBattles()).filter((b) => b.my_side === 'b' && b.status === 'pending')
   },
+
+  getOpenBattles: fetchOpenBattles,
 }

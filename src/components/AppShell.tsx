@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ThemeToggle } from './ThemeProvider'
 import { Icon } from './icons'
+import { BattleInbox } from '../features/battle/ChallengeModal'
 import festivals from '../features/user/data/festivals.json'
 import { useSession } from '../features/user/session'
 import type { Festival } from '../types'
@@ -47,6 +48,8 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      {/* provocările la battle apar pe orice ecran (RT-03) */}
+      <BattleInbox />
       <nav aria-label="Navigare principală" className="app-nav safe-bottom fixed inset-x-0 bottom-0 z-[1300]">
         <ul className="mx-auto flex max-w-md px-2">
           {TABS.map((t) => (
