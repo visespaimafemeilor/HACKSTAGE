@@ -14,6 +14,7 @@
     "test:claim": "node scripts/test-claim-ticket.mjs",
     "test:icebreaker": "node scripts/test-icebreaker.mjs",
     "test:icebreaker-fn": "node scripts/test-icebreaker-fn.mjs",
+    "test:match": "node scripts/test-match.mjs",
     "test": "vitest run",
     "validate:data": "tsx scripts/validate-data.ts",
     "seed:map": "tsx scripts/gen-map-seed.ts",
