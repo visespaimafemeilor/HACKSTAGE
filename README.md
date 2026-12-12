@@ -43,6 +43,34 @@ Fiecare folder are:
 - `package.json`, `vite.config.ts`, `index.html`
 - `scripts/make-tickets.ts`: generează biletele demo (`src/features/user/data/demo-tickets.json`) și QR-urile de test (`tickets/`)
 
+## Server: Edge Functions și funcții SQL
+
+Planul tehnic pune join-queue, match-queue și battle-urile în Edge Functions. Le-am făcut funcții SQL
+(RPC-uri `security definer`, apelate cu `supabase.rpc`). Regula din plan rămâne aceeași: clientul doar
+propune, iar serverul verifică grupa, timpul și regulile jocului înainte să scrie ceva. Contractele
+(request, response, codurile de eroare) sunt cele din plan.
+
+De ce funcții SQL:
+- **Latență.** O Edge Function care doar ar apela RPC-ul adaugă un drum în plus și cold start-uri.
+  Contează la battle, unde planul cere sub 0.5 s diferență între telefoane și sub 1 s până la proiector.
+- **Atomicitate.** Lock-ul pe coadă (`pg_advisory_xact_lock`), `battle_next` idempotent (`for update`) și
+  punctarea rulează în aceeași tranzacție cu scrierea, fără drumuri dus-întors.
+- **Securitate.** Clientul nu are drept de scriere pe niciun tabel. Funcțiile primesc utilizatorul din
+  `auth.uid()` (din JWT), nu din parametri. Sunt expuse doar RPC-urile publice; helper-ele interne
+  (`match_user`, `battle_json`, `jaccard` etc.) au `revoke execute`.
+
+Rămân Edge Functions doar unde e nevoie de un secret sau de un serviciu extern:
+- `claim-ticket`, pentru `TICKET_SECRET` și verificarea HMAC;
+- `icebreaker`, pentru cheia LLM și timeout-ul de 6 s.
+
+| Plan (Edge Function) | Implementare |
+|---|---|
+| `join-queue` | `join_queue(p_queue, p_x, p_y)` |
+| `match-queue` | `match_queue()` → `match_user(uid)` |
+| `battle-challenge` / `battle-respond` | `battle_challenge(p_team)`, `battle_respond(p_battle, p_accept)` |
+| `battle_question` | `battle_question(p_battle)` (fără câmpul `correct`) |
+| `submit-answer` / `battle-next` | `submit_answer(p_battle, p_idx, p_choice)`, `battle_next(p_battle)` |
+
 ## Bilete
 
 Semnătura e `HMAC-SHA256(<payload base64url>, TICKET_SECRET)` în hex. Mock-ul folosește secretul de
