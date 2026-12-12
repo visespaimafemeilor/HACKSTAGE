@@ -25,6 +25,7 @@ import type {
   TeamMessageInput,
   TeamMarker,
   PlayerMarker,
+  TonightCrowd,
 } from '../types'
 import { mockApi } from './api.mock'
 import { supabaseApi } from './api.supabase'
@@ -52,6 +53,12 @@ export interface Api {
   getPlayerMarkers(): Promise<PlayerMarker[]>
   /** Eu + colegii de echipă (fără ghost); [] pentru 14–15. Doar ce permite RLS-ul de pe positions. */
   getTeammatePositions(): Promise<MemberPosition[]>
+
+  // ── sondajul „Pe cine vrei să vezi diseară?” ────────────────────────
+  /** Concertele de azi din festivalul tău, cu aglomerarea estimată. null dacă festivalul nu are program. */
+  getTonightCrowd(): Promise<TonightCrowd | null>
+  /** 1–3 artiști care cântă azi (altfel BAD_INPUT); revotul înlocuiește votul de azi. Întoarce rezultatele. */
+  voteTonight(artistIds: string[]): Promise<TonightCrowd>
 
   // ── echipă (FE-07, BE-06) ───────────────────────────────────────────
   /** Echipă nouă cu oameni din coada ta: o propunere pe care toți trebuie s-o accepte; null dacă nu e nimeni liber. */

@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
-  ArtistSchema, FestivalSchema, MapInfoSchema, PoiSchema, QuestionSchema, QueueSchema,
+  ArtistSchema, FestivalSchema, LineupSchema, MapInfoSchema, PoiSchema, QuestionSchema, QueueSchema,
 } from '../src/data/schemas';
 import { pointInPolygon } from '../src/lib/geo';
 
@@ -67,6 +67,27 @@ for (const fest of readdirSync(root)) {
     }
     if (qs.length < 60) console.warn(`  ! questions.json: ${qs.length} întrebări (ținta e 60+)`);
     console.log(`  questions: ${qs.length}`);
+  }
+  if (existsSync(join(dir, 'lineup.json'))) {
+    const lu = parse(LineupSchema, read(dir, 'lineup.json'), 'lineup.json');
+    if (lu) {
+      unique(lu.stages, 'lineup.json stages');
+      const stageIds = new Set(lu.stages.map((s) => s.id));
+      for (const s of lu.stages) if (!inImage(s.pos)) fail(`stage ${s.id}`, 'pos în afara imaginii');
+      const days = new Set(lu.lineup.map((l) => l.day));
+      const seen = new Set<string>();
+      for (const l of lu.lineup) {
+        if (!artistIds.has(l.artist_id)) fail(`lineup ziua ${l.day}`, `artist_id "${l.artist_id}" inexistent`);
+        if (!stageIds.has(l.stage_id)) fail(`lineup ziua ${l.day}`, `stage_id "${l.stage_id}" inexistent`);
+        const key = `${l.day}:${l.artist_id}`;
+        if (seen.has(key)) fail('lineup.json', `${l.artist_id} cântă de două ori în ziua ${l.day}`);
+        seen.add(key);
+      }
+      // zilele trebuie să fie 1..n (tonight_day din SQL face ciclul pe ele)
+      for (let d = 1; d <= days.size; d++) if (!days.has(d)) fail('lineup.json', `lipsește ziua ${d}`);
+      for (const d of days) if (!lu.expected_attendance.some((a) => a.day === d)) fail('lineup.json', `fără expected_attendance pentru ziua ${d}`);
+      console.log(`  lineup: ${lu.lineup.length} concerte în ${days.size} zile, ${lu.stages.length} scene`);
+    }
   }
   console.log(`  queues: ${queues.length}, pois: ${pois.length} (${pois.filter((p) => p.pos).length} cu poziție), artists: ${artists.length}`);
 }

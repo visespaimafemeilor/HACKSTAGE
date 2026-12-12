@@ -11,7 +11,7 @@ import PoiLayer from './layers/PoiLayer';
 import LayerToggle, { type Layers } from './components/LayerToggle';
 import Sheet from './components/Sheet';
 import Toast, { type ToastMsg } from './components/Toast';
-import { usePlayerMarkers, useQueueDensity, useTeamMarkers, useTeammatePositions } from './hooks';
+import { usePlayerMarkers, useQueueDensity, useTeamMarkers, useTeammatePositions, useTonightCrowd } from './hooks';
 import { queueAt } from './queueAt';
 import { errorText } from './errors';
 import { suggestAlternative } from './suggest';
@@ -23,10 +23,14 @@ import { useSession } from '../user/session';
 import { Button } from '../../components/ui';
 import { ThemeToggle } from '../../components/ThemeProvider';
 import { Icon } from '../../components/icons';
-import type { Festival, PlayerMarker, Team } from '../../types';
+import type { Festival, PlayerMarker, Team, TonightConcert, TonightCrowd } from '../../types';
 import festivals from '../user/data/festivals.json';
 import { startSoloBattle } from '../battle/currentBattle';
 import { Avatar } from '../user/Avatar';
+import TonightCard from '../tonight/TonightCard';
+import TonightSection from '../tonight/TonightSection';
+import { markSeen, seenToday } from '../tonight/seen';
+import { escapeHtml } from './htmlSafe';
 
 // Punctul „tu” se trage cu degetul (fără GPS): zonă de atingere de 44px, portocaliu cât timp nu ești la o coadă.
 const meIcon = divIcon({ html: '<div class="qu-me"></div>', className: 'qu-me-drag', iconSize: [44, 44], iconAnchor: [22, 22] });
@@ -55,6 +59,11 @@ export default function MapScreen() {
   const [leaflet, setLeaflet] = useState<LeafletMap | null>(null);
   const [toast, setToast] = useState<ToastMsg | null>(null);
   const [listOpen, setListOpen] = useState(false);
+  const [tonightOpen, setTonightOpen] = useState(false);
+  // sondajul „diseară”: cardul s-a închis în sesiunea asta / rezultatul votului de acum / scena arătată pe hartă
+  const [tonightClosed, setTonightClosed] = useState(false);
+  const [tonightResult, setTonightResult] = useState<TonightCrowd | null>(null);
+  const [stage, setStage] = useState<TonightConcert | null>(null);
   const say = useCallback((text: string, tone?: ToastMsg['tone']) => setToast({ id: Date.now(), text, tone }), []);
 
   const otherFestival = !!me && me.festival_id !== festival.id;
@@ -80,6 +89,15 @@ export default function MapScreen() {
   const { data: teamMarkers } = useTeamMarkers(teamsAllowed);
   const { data: playerMarkers } = usePlayerMarkers(teamsAllowed);
   const { data: positions, refresh: refreshPositions } = useTeammatePositions(teamsAllowed);
+  const { data: polledTonight, error: tonightError, refresh: refreshTonight } = useTonightCrowd(!!me && !otherFestival);
+  // rezultatul votului se vede imediat, până aduce polling-ul datele noi
+  const [votedTonight, setVotedTonight] = useState<TonightCrowd | null>(null);
+  const tonight = votedTonight ?? polledTonight;
+  const afterVote = (res: TonightCrowd) => {
+    setVotedTonight(res);
+    if (me) markSeen(me.id, res.day);
+    refreshTonight().then(() => setVotedTonight(null));
+  };
 
   // după un refresh al paginii, punctul tău vine de la server până îl muți tu
   const savedMe = positions?.find((m) => m.is_me);
@@ -87,9 +105,17 @@ export default function MapScreen() {
   const selected = queues.find((q) => q.id === selectedId) ?? null;
   const selDensity = selected ? density.get(selected.id) : undefined;
   const suggestion = selected ? suggestAlternative(selected.id, queues, density) : null;
+  // cardul: o dată pe zi, doar cât stai la coadă; după vot rămâne deschis cu rezultatele până îl închizi
+  const showTonight = !!me && !!tonight && !!myPos && !tonightClosed
+    && (!!tonightResult || (!tonight.voted && !seenToday(me.id, tonight.day)));
+  const closeTonight = () => {
+    if (me && tonight) markSeen(me.id, tonight.day);
+    setTonightClosed(true);
+  };
 
   const onTap = (p: PixelPoint) => {
     const q = queueAt(p, queues);
+    setStage(null);
     if (!q) { say('Alege o coadă de pe hartă'); return; } // markerul NU se mută
     setSelectedId(q.id);
     setTap(p);
@@ -159,6 +185,16 @@ export default function MapScreen() {
     setTap(null);
   };
 
+  /** Tap pe un concert: harta zboară la scenă și o marchează cu artistul și ora. */
+  const showStage = (c: TonightConcert) => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    leaflet?.flyTo(toLatLng([c.stage_x, c.stage_y]), Math.max(leaflet.getZoom(), 0.5), { duration: 0.6, animate: !reduce });
+    setListOpen(false);
+    setTonightOpen(false);
+    setSelectedId(null);
+    setStage(c);
+  };
+
   return (
     <div className="map-screen">
       <FestivalMap map={mapInfo} onTap={onTap} onReady={setLeaflet}>
@@ -167,6 +203,13 @@ export default function MapScreen() {
         {teamsAllowed && layers.teams && teamMarkers && <TeamLayer markers={teamMarkers} queues={queues} myTeamId={myTeam?.id ?? null} />}
         {teamsAllowed && layers.players && playerMarkers && <PlayerLayer players={playerMarkers} queues={queues} onSelect={setPlayer} />}
         {teamsAllowed && layers.teams && myTeam && positions && <TeammateLayer members={positions} color={myTeam.color} />}
+        {stage && (
+          <Marker position={toLatLng([stage.stage_x, stage.stage_y])} interactive={false} keyboard={false} zIndexOffset={1500}
+            icon={divIcon({
+              html: `<div class="qu-stage" style="--lvl:${LEVEL_COLOR[stage.level]}"><span class="qu-stage-label">${escapeHtml(stage.artist_name)} · ${escapeHtml(stage.starts_at)}<small>${escapeHtml(stage.stage_name)}</small></span><span class="qu-stage-dot"></span></div>`,
+              className: 'qu-passthrough', iconSize: [0, 0],
+            })} />
+        )}
         {!otherFestival && (
           <Marker position={toLatLng(myPos ?? draft)} icon={myPos ? meIcon : draftIcon} draggable autoPan
             keyboard={false} zIndexOffset={2000} eventHandlers={{ dragend: onDragEnd }} />
@@ -182,12 +225,23 @@ export default function MapScreen() {
           <div className="flex items-center">
             <button
               type="button"
-              onClick={() => { setSelectedId(null); setTeamOpen(false); setListOpen(true); }}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-sm font-medium hover:bg-line"
+              onClick={() => { setSelectedId(null); setTeamOpen(false); setTonightOpen(false); setListOpen(true); }}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface-2 px-3.5 text-sm font-medium hover:bg-line"
             >
               <Icon name="list" className="h-5 w-5" />
               Cozi
             </button>
+            {!otherFestival && (
+              <button
+                type="button"
+                onClick={() => { setSelectedId(null); setTeamOpen(false); setListOpen(false); setTonightOpen(true); }}
+                className="relative ml-1.5 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface-2 px-3.5 text-sm font-medium hover:bg-line"
+              >
+                <Icon name="music" className="h-5 w-5" />
+                Scene
+                {tonight && !tonight.voted && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-accent" aria-label="ai de votat azi" />}
+              </button>
+            )}
             <ThemeToggle />
           </div>
         </div>
@@ -219,7 +273,17 @@ export default function MapScreen() {
       )}
 
       {myPos && !selected && !teamOpen && (
-        <div className="absolute inset-x-0 bottom-0 z-[1000] p-3">
+        <div className="absolute inset-x-0 bottom-0 z-[1000] space-y-2 p-3">
+          {showTonight && tonight && (
+            <TonightCard
+              crowd={tonight}
+              result={tonightResult}
+              onVoted={(res) => { setTonightResult(res); afterVote(res); }}
+              onClose={closeTonight}
+              onShowStage={showStage}
+              onShowAll={() => { closeTonight(); setTeamOpen(false); setListOpen(false); setTonightOpen(true); }}
+            />
+          )}
           {myTeam ? (
             <button type="button" onClick={() => setTeamOpen(true)} className="mx-auto flex min-h-14 w-full max-w-md items-center justify-center gap-2 rounded-full bg-surface text-base font-semibold shadow-[0_1px_3px_rgba(0,0,0,.25)]">
               <span className="h-3 w-3 rounded-full" style={{ background: myTeam.color }} aria-hidden /> {myTeam.name} · {myTeam.members.length} {myTeam.members.length === 1 ? 'membru' : 'membri'}
@@ -271,6 +335,16 @@ export default function MapScreen() {
       </Sheet>
 
       <Toast msg={toast} onDone={() => setToast(null)} />
+
+      <Sheet open={tonightOpen} onClose={() => setTonightOpen(false)} label="Diseară la scene">
+        <TonightSection
+          crowd={tonight}
+          loading={!tonight && tonightError == null}
+          failed={tonightError != null}
+          onVoted={(res) => { setTonightClosed(true); afterVote(res); }}
+          onShowStage={showStage}
+        />
+      </Sheet>
 
       <Sheet open={listOpen} onClose={() => setListOpen(false)} label="Lista cozilor">
         <h2 className="page-title">Cozi</h2>

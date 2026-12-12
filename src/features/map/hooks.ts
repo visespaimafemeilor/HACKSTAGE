@@ -19,3 +19,8 @@ export function usePlayerMarkers(enabled: boolean) {
 export function useTeammatePositions(enabled: boolean) {
   return usePolling(() => api.getTeammatePositions(), 5_000, enabled);
 }
+
+/** Sondajul „diseară”: rar, rezultatele se schimbă încet. */
+export function useTonightCrowd(enabled: boolean) {
+  return usePolling(() => api.getTonightCrowd(), 60_000, enabled);
+}
