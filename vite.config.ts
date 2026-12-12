@@ -12,7 +12,7 @@ export default defineConfig({
       // versiune veche a aplicației. Doar reîncărcarea paginii o alegem noi (src/lib/pwaUpdate.ts), ca să nu
       // întrerupem un battle. Cu „prompt”, versiunile vechi rămâneau blocate: nu știau să-l lase să intre.
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
         name: 'QueueUp',
         short_name: 'QueueUp',
@@ -22,7 +22,14 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
-        icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+        // iconița „bilet cu brățară” (public/icons/icon.svg); PNG-urile sunt randate din SVG.
+        // maskable = același desen mai mic, ca Android să-l poată decupa în cerc fără să taie biletul.
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icons/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        ],
       },
     }),
   ],
