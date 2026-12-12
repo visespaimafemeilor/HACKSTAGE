@@ -83,6 +83,16 @@ export interface TeamMarker {
   size: number
 }
 
+/** Poziția mea sau a unui coleg de echipă (teammate_positions). Ghost și 14–15 nu apar niciodată. */
+export interface MemberPosition {
+  user_id: string
+  display_name: string
+  queue_id: string
+  x: number
+  y: number
+  is_me: boolean
+}
+
 export type BattleStatus = 'pending' | 'active' | 'finished' | 'declined'
 
 export interface Battle {

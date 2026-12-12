@@ -1,38 +1,44 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { divIcon, type Map as LeafletMap } from 'leaflet';
+import { divIcon, type DragEndEvent, type Map as LeafletMap, type Marker as LeafletMarker } from 'leaflet';
 import { Marker } from 'react-leaflet';
 import FestivalMap from './FestivalMap';
 import QueueLayer, { LEVEL_COLOR, LEVEL_LABEL } from './layers/QueueLayer';
 import TeamLayer from './layers/TeamLayer';
+import TeammateLayer from './layers/TeammateLayer';
 import PoiLayer from './layers/PoiLayer';
 import LayerToggle, { type Layers } from './components/LayerToggle';
 import Sheet from './components/Sheet';
 import Toast, { type ToastMsg } from './components/Toast';
-import { useQueueDensity, useTeamMarkers } from './hooks';
+import { useQueueDensity, useTeamMarkers, useTeammatePositions } from './hooks';
 import { queueAt } from './queueAt';
 import { errorText } from './errors';
 import { suggestAlternative } from './suggest';
 import { toDensityView, type DensityView } from './density';
 import { festival, mapInfo, pois, queues } from '../../data/festivals/nibiru';
 import { api } from '../../services/api';
-import { toLatLng, type PixelPoint } from '../../lib/mapCoords';
+import { toLatLng, toPixel, type PixelPoint } from '../../lib/mapCoords';
 import { useSession } from '../user/session';
 import { Button } from '../../components/ui';
 import { ThemeToggle } from '../../components/ThemeProvider';
 import type { Team } from '../../types';
 
-const meIcon = divIcon({ html: '<div class="qu-me"></div>', className: 'qu-passthrough', iconSize: [0, 0] });
+// Punctul „tu” se trage cu degetul (fără GPS): zonă de atingere de 44px, portocaliu cât timp nu ești la o coadă.
+const meIcon = divIcon({ html: '<div class="qu-me"></div>', className: 'qu-me-drag', iconSize: [44, 44], iconAnchor: [22, 22] });
+const draftIcon = divIcon({ html: '<div class="qu-me"></div>', className: 'qu-me-drag draft', iconSize: [44, 44], iconAnchor: [22, 22] });
 const AGE_LABEL = { '14_15': '14–15', '16_17': '16–17', '18_plus': '18+' } as const;
 
 /**
  * Ecranul hartă (FE-05/06). Stă în AppShell: ocupă tot ecranul de deasupra barei de jos.
- * Fără GPS: poziția = punctul unde ai dat tap în interiorul unei cozi.
+ * Fără GPS: îți tragi punctul pe hartă (sau dai tap pe o coadă și „Sunt aici”). Poziția se salvează doar
+ * în interiorul unei cozi (join_queue verifică poligonul); lăsat în afară, punctul revine unde era.
  */
 export default function MapScreen() {
   const { profile: me } = useSession();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tap, setTap] = useState<PixelPoint | null>(null);
-  const [myPos, setMyPos] = useState<{ queue_id: string; x: number; y: number } | null>(null);
+  const [movedPos, setMyPos] = useState<{ queue_id: string; x: number; y: number } | null>(null);
+  // punctul de start, înainte să fii la vreo coadă: centrul hărții
+  const [draft, setDraft] = useState<PixelPoint>({ x: mapInfo.width / 2, y: mapInfo.height / 2 });
   const [joining, setJoining] = useState(false);
   const [myTeam, setMyTeam] = useState<Team | null>(null);
   const [layers, setLayers] = useState<Layers>({ queues: true, density: true, teams: true, pois: false });
@@ -57,6 +63,11 @@ export default function MapScreen() {
     return m;
   }, [densityList]);
   const { data: teamMarkers, refresh: refreshMarkers } = useTeamMarkers(teamsAllowed);
+  const { data: positions, refresh: refreshPositions } = useTeammatePositions(teamsAllowed);
+
+  // după un refresh al paginii, punctul tău vine de la server până îl muți tu
+  const savedMe = positions?.find((m) => m.is_me);
+  const myPos = movedPos ?? (savedMe ? { queue_id: savedMe.queue_id, x: savedMe.x, y: savedMe.y } : null);
   const selected = queues.find((q) => q.id === selectedId) ?? null;
   const selDensity = selected ? density.get(selected.id) : undefined;
   const suggestion = selected ? suggestAlternative(selected.id, queues, density) : null;
@@ -76,10 +87,35 @@ export default function MapScreen() {
       setMyPos({ queue_id: selected.id, x: tap.x, y: tap.y }); // doar după {ok:true}
       say(`Ești la coadă: ${selected.name}`, 'success');
       setSelectedId(null);
+      refreshPositions();
     } catch (e) {
       say(errorText(e), 'error');
     } finally {
       setJoining(false);
+    }
+  };
+
+  /** Ai lăsat punctul: dacă e într-o coadă, te mută acolo; altfel revine unde era. */
+  const onDragEnd = async (e: DragEndEvent) => {
+    const marker = e.target as LeafletMarker;
+    const p = toPixel(marker.getLatLng());
+    const back = () => marker.setLatLng(toLatLng(myPos ?? draft));
+    const q = queueAt(p, queues);
+    if (!q) {
+      if (myPos) back();
+      else setDraft(p);
+      say('Pune punctul într-o coadă (zonele colorate)');
+      return;
+    }
+    try {
+      await api.joinQueue(q.id, Math.round(p.x), Math.round(p.y));
+      setMyPos({ queue_id: q.id, x: p.x, y: p.y });
+      setSelectedId(null);
+      say(`Ești la coadă: ${q.name}`, 'success');
+      refreshPositions();
+    } catch (err) {
+      back();
+      say(errorText(err), 'error');
     }
   };
 
@@ -91,6 +127,7 @@ export default function MapScreen() {
       setMyTeam(team);
       setTeamOpen(true);
       refreshMarkers();
+      refreshPositions();
     } catch (e) {
       say(errorText(e), 'error');
     } finally {
@@ -113,7 +150,11 @@ export default function MapScreen() {
         {layers.pois && <PoiLayer pois={pois} />}
         <QueueLayer queues={queues} density={density} showOutlines={layers.queues} showDensity={layers.density} selectedId={selectedId} />
         {teamsAllowed && layers.teams && teamMarkers && <TeamLayer markers={teamMarkers} queues={queues} myTeamId={myTeam?.id ?? null} />}
-        {myPos && <Marker position={toLatLng(myPos)} icon={meIcon} interactive={false} keyboard={false} />}
+        {teamsAllowed && layers.teams && myTeam && positions && <TeammateLayer members={positions} color={myTeam.color} />}
+        {!otherFestival && (
+          <Marker position={toLatLng(myPos ?? draft)} icon={myPos ? meIcon : draftIcon} draggable autoPan
+            keyboard={false} zIndexOffset={2000} eventHandlers={{ dragend: onDragEnd }} />
+        )}
       </FestivalMap>
 
       <header className="safe-top pointer-events-none absolute inset-x-0 top-0 z-[1000]">
@@ -136,6 +177,14 @@ export default function MapScreen() {
           </div>
         )}
       </header>
+
+      {!myPos && !otherFestival && !selected && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] p-3">
+          <p className="rounded-2xl border border-line bg-surface/95 px-4 py-3 text-center text-sm font-medium shadow-lg">
+            Trage punctul portocaliu în coada în care stai
+          </p>
+        </div>
+      )}
 
       {myPos && !selected && !teamOpen && (
         <div className="absolute inset-x-0 bottom-0 z-[1000] p-3">
