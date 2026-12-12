@@ -1,0 +1,18 @@
+[
+  {"id": "poarta-principala", "name": "Intrarea principală (Gară)", "type": "entrance", "polygon": [[4, 300], [40, 300], [40, 392], [4, 392]], "anchor": [22, 346], "capacity": 160, "service_rate_per_min": 14},
+  {"id": "acces-rapid-nord", "name": "Acces rapid Nord", "type": "entrance", "polygon": [[52, 302], [150, 300], [150, 330], [52, 334]], "anchor": [100, 316], "capacity": 70, "service_rate_per_min": 9},
+  {"id": "acces-rapid-sud", "name": "Acces rapid Sud", "type": "entrance", "polygon": [[1040, 1060], [1105, 1060], [1105, 1110], [1040, 1110]], "anchor": [1072, 1085], "capacity": 70, "service_rate_per_min": 9},
+  {"id": "bilete-checkin", "name": "Bilete & Check-in", "type": "tickets", "polygon": [[190, 296], [256, 296], [256, 322], [190, 322]], "anchor": [223, 309], "capacity": 60, "service_rate_per_min": 5},
+  {"id": "locker-fanbox", "name": "Locker Fanbox", "type": "locker", "polygon": [[990, 832], [1022, 832], [1022, 885], [990, 885]], "anchor": [1006, 858], "capacity": 30, "service_rate_per_min": 2.5},
+  {"id": "pizza-vibe", "name": "Pizza Vibe", "type": "food", "polygon": [[622, 538], [670, 538], [670, 558], [622, 558]], "anchor": [646, 548], "capacity": 28, "service_rate_per_min": 2},
+  {"id": "burger-factory", "name": "Burger Factory", "type": "food", "polygon": [[688, 538], [738, 538], [738, 558], [688, 558]], "anchor": [713, 548], "capacity": 28, "service_rate_per_min": 1.6},
+  {"id": "shaormeria-baneasa", "name": "Shaormeria Băneasa", "type": "food", "polygon": [[520, 378], [600, 378], [600, 396], [520, 396]], "anchor": [560, 387], "capacity": 30, "service_rate_per_min": 1.8},
+  {"id": "beraria-ursus", "name": "Berăria Nibiru by Ursus", "type": "bar", "polygon": [[200, 448], [240, 448], [240, 488], [200, 488]], "anchor": [220, 468], "capacity": 40, "service_rate_per_min": 4},
+  {"id": "bar-pick-up-coffee", "name": "Pick Up Coffee (bar)", "type": "bar", "polygon": [[924, 420], [966, 420], [966, 452], [924, 452]], "anchor": [945, 436], "capacity": 25, "service_rate_per_min": 3},
+  {"id": "toalete-nord", "name": "Toalete Nord", "type": "toilet", "polygon": [[836, 404], [900, 404], [900, 424], [836, 424]], "anchor": [868, 414], "capacity": 24, "service_rate_per_min": 3},
+  {"id": "toalete-sud", "name": "Toalete Sud", "type": "toilet", "polygon": [[740, 858], [770, 858], [770, 905], [740, 905]], "anchor": [755, 882], "capacity": 24, "service_rate_per_min": 3},
+  {"id": "roata-panoramica", "name": "Roata Panoramică", "type": "experience", "polygon": [[276, 508], [302, 508], [302, 548], [276, 548]], "anchor": [289, 528], "capacity": 40, "service_rate_per_min": 1.5},
+  {"id": "tiroliana-lidl", "name": "Tiroliana Lidl", "type": "experience", "polygon": [[556, 706], [574, 706], [574, 772], [556, 772]], "anchor": [565, 739], "capacity": 30, "service_rate_per_min": 1},
+  {"id": "hype-play", "name": "Hype Play", "type": "experience", "polygon": [[956, 808], [1000, 808], [1000, 852], [956, 852]], "anchor": [978, 830], "capacity": 35, "service_rate_per_min": 2},
+  {"id": "lidl", "name": "Lidl", "type": "shop", "polygon": [[1064, 470], [1106, 470], [1106, 535], [1064, 535]], "anchor": [1085, 502], "capacity": 40, "service_rate_per_min": 4}
+]

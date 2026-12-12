@@ -1,0 +1,6 @@
+{
+  "id": "nibiru",
+  "name": "Nibiru",
+  "starts_on": "2027-08-05",
+  "brand": { "primary": "#7B1F7E", "accent": "#E2358E", "background": "#F6EFE4", "ink": "#1A1023" }
+}
