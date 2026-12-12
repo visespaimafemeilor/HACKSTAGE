@@ -18,7 +18,8 @@
     "test": "vitest run",
     "validate:data": "tsx scripts/validate-data.ts",
     "seed:map": "tsx scripts/gen-map-seed.ts",
-    "tickets": "node --env-file-if-exists=.env --import tsx scripts/make-tickets.ts"
+    "tickets": "node --env-file-if-exists=.env --import tsx scripts/make-tickets.ts",
+    "test:rls": "psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
