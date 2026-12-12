@@ -7,6 +7,7 @@ import { userSupabase } from '../features/user/api.supabase.user'
 import { chatSupabase } from '../features/team/api.supabase.chat'
 import { friendsSupabase } from '../features/team/api.supabase.friends'
 import { dmSupabase } from '../features/team/api.supabase.dm'
+import { tonightSupabase } from '../features/tonight/api.supabase.tonight'
 import type { Api } from './api'
 import { mockApi } from './api.mock'
 
@@ -19,4 +20,5 @@ export const supabaseApi: Api = {
   ...friendsSupabase,
   ...dmSupabase,
   ...battleSupabase,
+  ...tonightSupabase,
 }

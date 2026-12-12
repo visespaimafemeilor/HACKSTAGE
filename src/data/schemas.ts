@@ -59,6 +59,25 @@ export const QuestionSchema = z.object({
   artist_id: slug.optional(),
 });
 
+/** Scenele, programul pe zile și publicul așteptat (lineup.json). `day` = ziua festivalului, de la 1. */
+export const StageSchema = z.object({
+  id: slug,
+  name: z.string().min(1),
+  capacity: z.number().int().positive(),
+  pos: PointSchema,
+});
+
+export const LineupSchema = z.object({
+  stages: z.array(StageSchema).min(1),
+  expected_attendance: z.array(z.object({ day: z.number().int().positive(), people: z.number().int().positive() })).min(1),
+  lineup: z.array(z.object({
+    day: z.number().int().positive(),
+    artist_id: slug,
+    stage_id: slug,
+    starts_at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'ora e HH:MM'),
+  })).min(1),
+});
+
 export type AgeGroup = z.infer<typeof AgeGroupSchema>;
 export type Festival = z.infer<typeof FestivalSchema>;
 export type MapInfo = z.infer<typeof MapInfoSchema>;
@@ -68,3 +87,5 @@ export type PoiCategory = z.infer<typeof PoiCategorySchema>;
 export type Poi = z.infer<typeof PoiSchema>;
 export type Artist = z.infer<typeof ArtistSchema>;
 export type Question = z.infer<typeof QuestionSchema>;
+export type Stage = z.infer<typeof StageSchema>;
+export type Lineup = z.infer<typeof LineupSchema>;

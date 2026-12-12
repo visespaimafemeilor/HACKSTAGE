@@ -203,6 +203,48 @@ export interface MemberPosition {
   is_me: boolean
 }
 
+/** Aceleași praguri ca la cozi (queue_density): < 35% liber, < 65% moderat, < 90% aglomerat, altfel plin. */
+export type CrowdLevel = 'low' | 'medium' | 'high' | 'packed'
+
+/** Un concert de azi, cu estimarea publicului din sondajul „Pe cine vrei să vezi diseară?”. Doar agregate. */
+export interface TonightConcert {
+  artist_id: string
+  artist_name: string
+  stage_id: string
+  stage_name: string
+  /** poziția scenei pe hartă, în pixelii imaginii */
+  stage_x: number
+  stage_y: number
+  /** ora de început, HH:MM (ora României) */
+  starts_at: string
+  /** cât din festival vrea să vină (0–1): voturi netezite cu popularitatea artistului */
+  share: number
+  /** share × publicul așteptat azi, rotunjit la sute; null sub 20 de răspunsuri */
+  estimated_people: number | null
+  /** față de capacitatea scenei */
+  level: CrowdLevel
+  /** cu câte minute înainte să ajungi: 0, 10, 25 sau 45 */
+  arrive_early_min: number
+  /** l-ai ales tu azi */
+  mine: boolean
+}
+
+export interface TonightCrowd {
+  /** ziua calendaristică a sondajului (YYYY-MM-DD, ora României) */
+  day: string
+  /** a câta zi din programul festivalului se cântă azi (1…n) */
+  festival_day: number
+  /** cel puțin 20 de răspunsuri azi; altfel fără cifre absolute */
+  enough: boolean
+  /** ai votat deja azi */
+  voted: boolean
+  /** după ora de început */
+  concerts: TonightConcert[]
+}
+
+/** Maximum de artiști aleși în sondaj, pe zi. */
+export const TONIGHT_PICKS_MAX = 3
+
 export type BattleStatus = 'pending' | 'active' | 'finished' | 'declined'
 
 /** 'team' = echipă contra echipă; 'solo' = 1 vs 1, iar team_a / team_b / winner sunt id-uri de jucători. */

@@ -1,0 +1,54 @@
+{
+  "stages": [
+    { "id": "nibiru-arena", "name": "Scena mare", "capacity": 15000, "pos": [664, 959] },
+    { "id": "central-stage", "name": "Central Stage", "capacity": 8000, "pos": [1033, 404] },
+    { "id": "beraria-ursus", "name": "Berăria Ursus", "capacity": 2500, "pos": [182, 431] }
+  ],
+  "expected_attendance": [
+    { "day": 1, "people": 26000 },
+    { "day": 2, "people": 30000 },
+    { "day": 3, "people": 32000 },
+    { "day": 4, "people": 28000 }
+  ],
+  "lineup": [
+    { "day": 1, "artist_id": "inna", "stage_id": "nibiru-arena", "starts_at": "20:00" },
+    { "day": 1, "artist_id": "smiley", "stage_id": "nibiru-arena", "starts_at": "21:15" },
+    { "day": 1, "artist_id": "travis-scott", "stage_id": "nibiru-arena", "starts_at": "22:30" },
+    { "day": 1, "artist_id": "the-motans", "stage_id": "central-stage", "starts_at": "19:30" },
+    { "day": 1, "artist_id": "azteca", "stage_id": "central-stage", "starts_at": "21:00" },
+    { "day": 1, "artist_id": "dj-snake", "stage_id": "central-stage", "starts_at": "23:00" },
+    { "day": 1, "artist_id": "subcarpati", "stage_id": "beraria-ursus", "starts_at": "19:00" },
+    { "day": 1, "artist_id": "puya", "stage_id": "beraria-ursus", "starts_at": "20:30" },
+    { "day": 1, "artist_id": "holograf", "stage_id": "beraria-ursus", "starts_at": "22:00" },
+
+    { "day": 2, "artist_id": "delia", "stage_id": "nibiru-arena", "starts_at": "20:00" },
+    { "day": 2, "artist_id": "bogdan-dlp", "stage_id": "nibiru-arena", "starts_at": "21:15" },
+    { "day": 2, "artist_id": "ian", "stage_id": "nibiru-arena", "starts_at": "22:30" },
+    { "day": 2, "artist_id": "irina-rimes", "stage_id": "central-stage", "starts_at": "19:30" },
+    { "day": 2, "artist_id": "oscar", "stage_id": "central-stage", "starts_at": "21:00" },
+    { "day": 2, "artist_id": "timmy-trumpet", "stage_id": "central-stage", "starts_at": "23:00" },
+    { "day": 2, "artist_id": "raluka", "stage_id": "beraria-ursus", "starts_at": "19:00" },
+    { "day": 2, "artist_id": "connect-r", "stage_id": "beraria-ursus", "starts_at": "20:30" },
+    { "day": 2, "artist_id": "vescan", "stage_id": "beraria-ursus", "starts_at": "22:00" },
+
+    { "day": 3, "artist_id": "carla-s-dreams", "stage_id": "nibiru-arena", "starts_at": "20:00" },
+    { "day": 3, "artist_id": "nane", "stage_id": "nibiru-arena", "starts_at": "21:15" },
+    { "day": 3, "artist_id": "playboi-carti", "stage_id": "nibiru-arena", "starts_at": "22:30" },
+    { "day": 3, "artist_id": "andra", "stage_id": "central-stage", "starts_at": "19:30" },
+    { "day": 3, "artist_id": "killa-fonic", "stage_id": "central-stage", "starts_at": "21:00" },
+    { "day": 3, "artist_id": "black-coffee", "stage_id": "central-stage", "starts_at": "23:00" },
+    { "day": 3, "artist_id": "mira", "stage_id": "beraria-ursus", "starts_at": "19:00" },
+    { "day": 3, "artist_id": "feli", "stage_id": "beraria-ursus", "starts_at": "20:30" },
+    { "day": 3, "artist_id": "robert-toma", "stage_id": "beraria-ursus", "starts_at": "22:00" },
+
+    { "day": 4, "artist_id": "spike", "stage_id": "nibiru-arena", "starts_at": "20:00" },
+    { "day": 4, "artist_id": "satra-b-e-n-z", "stage_id": "nibiru-arena", "starts_at": "21:15" },
+    { "day": 4, "artist_id": "future", "stage_id": "nibiru-arena", "starts_at": "22:30" },
+    { "day": 4, "artist_id": "theo-rose", "stage_id": "central-stage", "starts_at": "19:30" },
+    { "day": 4, "artist_id": "grasu-xxl", "stage_id": "central-stage", "starts_at": "21:00" },
+    { "day": 4, "artist_id": "don-toliver", "stage_id": "central-stage", "starts_at": "23:00" },
+    { "day": 4, "artist_id": "alexandra-stan", "stage_id": "beraria-ursus", "starts_at": "19:00" },
+    { "day": 4, "artist_id": "antonia", "stage_id": "beraria-ursus", "starts_at": "20:30" },
+    { "day": 4, "artist_id": "lele", "stage_id": "beraria-ursus", "starts_at": "22:00" }
+  ]
+}
