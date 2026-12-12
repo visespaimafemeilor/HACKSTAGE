@@ -181,6 +181,23 @@ export interface LeaderboardEntry {
   score: number
 }
 
+/**
+ * Un rând din clasamentul zilei: jucătorii din festivalul tău (toate grupele) care au jucat în ziua aceea,
+ * după suma punctelor lor din battle-uri (pe echipe și 1 vs 1). Fără poză și fără grupă: doar numele afișat.
+ */
+export interface DailyLeaderboardEntry {
+  /** locul, unic (1, 2, 3, …): la egalitate de puncte câștigă cine are mai multe răspunsuri corecte, apoi cine a ajuns primul la scor */
+  rank: number
+  user_id: string
+  name: string
+  points: number
+  /** răspunsuri corecte în ziua aceea */
+  correct: number
+  /** în câte battle-uri a jucat în ziua aceea */
+  battles: number
+  is_me: boolean
+}
+
 /** Un battle pe echipe în desfășurare, pentru proiector: doar numele, culoarea și scorul din battle. */
 export interface LiveBattleSummary {
   id: string

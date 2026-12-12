@@ -6,7 +6,7 @@
 import { supabase } from '../../lib/supabase'
 import type { Api } from '../../services/api'
 import { toApiError } from '../../services/supabase-errors'
-import { ApiError, type Battle, type BattleMode, type BattleQuestion, type LeaderboardEntry, type OpenBattle } from '../../types'
+import { ApiError, type Battle, type BattleMode, type BattleQuestion, type DailyLeaderboardEntry, type LeaderboardEntry, type OpenBattle } from '../../types'
 import { avatarUrls } from '../user/api.supabase.user'
 
 export type BattleSupabaseApi = Pick<
@@ -20,6 +20,7 @@ export type BattleSupabaseApi = Pick<
   | 'getBattle'
   | 'getIncomingChallenges'
   | 'getOpenBattles'
+  | 'getDailyLeaderboard'
   | 'getPublicLeaderboard'
   | 'getPublicLiveBattles'
 >
@@ -114,6 +115,19 @@ export const battleSupabase: BattleSupabaseApi = {
   },
 
   getOpenBattles: fetchOpenBattles,
+
+  // clasamentul zilei (20261212230000_daily_leaderboard.sql): tot festivalul, după ora României
+  async getDailyLeaderboard(day) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new ApiError('BAD_INPUT', 'Ziua trebuie să fie YYYY-MM-DD.')
+    const rows = await rpc<DailyLeaderboardEntry[] | null>('daily_leaderboard', { p_day: day })
+    return (rows ?? []).map((r) => ({
+      ...r,
+      rank: Number(r.rank),
+      points: Number(r.points),
+      correct: Number(r.correct),
+      battles: Number(r.battles),
+    }))
+  },
 
   // ── proiector: funcții security definer apelabile și de anon (20261212210100_public_leaderboard.sql) ──
   async getPublicLeaderboard(festival, ageGroup) {

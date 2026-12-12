@@ -9,6 +9,7 @@ import type {
   MemberPosition,
   Friend,
   FestivalId,
+  DailyLeaderboardEntry,
   LeaderboardEntry,
   LiveBattleSummary,
   OpenBattle,
@@ -98,6 +99,11 @@ export interface Api {
   getOpenBattles(): Promise<OpenBattle[]>
   /** Echipele din festivalul și grupa ta, după scor (descrescător). */
   getLeaderboard(): Promise<LeaderboardEntry[]>
+  /**
+   * Clasamentul zilei (ziua după ora României, YYYY-MM-DD): jucătorii din festivalul tău, din toate grupele, care
+   * au jucat în ziua aceea, după puncte. Primii 50 plus rândul tău, dacă ești mai jos. Fără boți. Doar cu cont.
+   */
+  getDailyLeaderboard(day: string): Promise<DailyLeaderboardEntry[]>
 
   // ── proiector (RT-07): fără login, deci fără RLS pe grupă; doar date publice ──
   /** Clasamentul unei grupe: doar team_id, name, color, score. Merge și fără sesiune. */
