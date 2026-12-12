@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/AppShell'
+import { ProjectorScreen } from './features/battle/ProjectorScreen'
 import { battleRoutes } from './features/battle/routes'
 import { mapRoutes } from './features/map/routes'
 import { teamRoutes } from './features/team/routes'
@@ -20,6 +21,8 @@ createRoot(document.getElementById('root')!).render(
         <BrowserRouter>
           <Routes>
             <Route path="/onboarding" element={<OnboardingRoute />} />
+            {/* ecranul de proiector (RT-07): fără AppShell, fără onboarding obligatoriu */}
+            <Route path="/projector" element={<ProjectorScreen />} />
             <Route
               element={
                 <RequireProfile>

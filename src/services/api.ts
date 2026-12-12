@@ -2,12 +2,15 @@
 // Implementarea se alege din VITE_USE_MOCKS (mock = JSON local, real = Supabase).
 
 import type {
+  AgeGroup,
   Battle,
   BattleQuestion,
   ClaimTicketRequest,
   MemberPosition,
   Friend,
+  FestivalId,
   LeaderboardEntry,
+  LiveBattleSummary,
   OpenBattle,
   Profile,
   ProfilePatch,
@@ -87,6 +90,12 @@ export interface Api {
   getOpenBattles(): Promise<OpenBattle[]>
   /** Echipele din festivalul și grupa ta, după scor (descrescător). */
   getLeaderboard(): Promise<LeaderboardEntry[]>
+
+  // ── proiector (RT-07): fără login, deci fără RLS pe grupă; doar date publice ──
+  /** Clasamentul unei grupe: doar team_id, name, color, score. Merge și fără sesiune. */
+  getPublicLeaderboard(festival: FestivalId, ageGroup: AgeGroup): Promise<LeaderboardEntry[]>
+  /** Battle-urile pe echipe în desfășurare acum, cu scorul lor. Merge și fără sesiune. */
+  getPublicLiveBattles(festival: FestivalId, ageGroup: AgeGroup): Promise<LiveBattleSummary[]>
 }
 
 const useMocks = import.meta.env.VITE_USE_MOCKS !== 'false'

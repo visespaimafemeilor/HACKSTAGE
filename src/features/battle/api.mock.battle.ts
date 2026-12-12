@@ -13,8 +13,8 @@ import { uuid } from '../../lib/uuid'
 import { emitMockChange } from '../../lib/realtime'
 import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type Battle, type BattleMode, type BattleOpponent, type LeaderboardEntry, type OpenBattle, type Team } from '../../types'
-import { mapMock } from '../map/api.mock.map'
+import { ApiError, type Battle, type BattleMode, type BattleOpponent, type LeaderboardEntry, type LiveBattleSummary, type OpenBattle, type Team } from '../../types'
+import { mapMock, publicTeams } from '../map/api.mock.map'
 import { addTeamScore } from '../team/api.mock.team'
 import { currentProfile } from '../user/api.mock.user'
 import { PENDING_SECONDS, QUESTION_SECONDS, REVEAL_SECONDS, TOTAL_QUESTIONS } from './constants'
@@ -35,6 +35,8 @@ export type BattleApi = Pick<
   | 'getIncomingChallenges'
   | 'getOpenBattles'
   | 'getLeaderboard'
+  | 'getPublicLeaderboard'
+  | 'getPublicLiveBattles'
 >
 
 const BATTLES_KEY = 'qu.battles'
@@ -58,6 +60,8 @@ const BOT_ACCURACY_OPPONENT = 0.55
 
 interface StoredBattle extends Battle {
   festival_id?: string // ce set de întrebări folosește
+  age_group?: string // grupa (pentru proiector)
+  my_team?: { name: string; color: string } // echipa mea, la battle-urile pe echipe (pentru proiector)
   questions: number[] // indici în setul festivalului
   accept_at: number // ms
   created_at?: number // ms; lipsă la battle-urile vechi
@@ -215,6 +219,9 @@ function toOpen(b: StoredBattle): OpenBattle {
   }
 }
 
+/** Scorul (fix) al unei echipe de boți în mock. */
+const botTeamScore = (teamId: string) => Math.round(seeded(`score:${teamId}`) * 40) * 100
+
 function pickQuestions(bank: MockQuestion[]): number[] {
   const all = bank.map((_, i) => i)
   const out: number[] = []
@@ -253,6 +260,8 @@ export const battleMock: BattleApi = {
       winner: null,
       last_reveal: null,
       festival_id: currentProfile()?.festival_id,
+      age_group: team.age_group,
+      my_team: { name: team.name, color: team.color },
       questions: pickQuestions(questionBank(currentProfile()?.festival_id)),
       accept_at: Date.now() + ACCEPT_AFTER_MS,
       created_at: Date.now(),
@@ -407,10 +416,49 @@ export const battleMock: BattleApi = {
       team_id: m.team_id,
       name: m.name,
       color: m.color,
-      score: Math.round(seeded(`score:${m.team_id}`) * 40) * 100,
+      score: botTeamScore(m.team_id),
     }))
     if (team) rows.push({ team_id: team.id, name: team.name, color: team.color, score: team.score })
     return rows.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+  },
+
+  // ── proiector: fără sesiune; în mock vede echipele de boți și echipa ta, dacă e în aceeași grupă ──
+  async getPublicLeaderboard(festival, ageGroup) {
+    await delay(60)
+    const rows: LeaderboardEntry[] = publicTeams(festival, ageGroup).map((t) => ({
+      team_id: t.team_id,
+      name: t.name,
+      color: t.color,
+      score: botTeamScore(t.team_id),
+    }))
+    const mine = Object.values(load<Record<string, Team>>('qu.teams', {})).find(
+      (t) => t.age_group === ageGroup && currentProfile()?.festival_id === festival,
+    )
+    if (mine && !rows.some((r) => r.team_id === mine.id)) {
+      rows.push({ team_id: mine.id, name: mine.name, color: mine.color, score: mine.score })
+    }
+    return rows.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, 20)
+  },
+
+  async getPublicLiveBattles(festival, ageGroup) {
+    await delay(60)
+    const out: LiveBattleSummary[] = []
+    for (const b of Object.values(loadBattles())) {
+      advance(b)
+      if ((b.mode ?? 'team') !== 'team' || b.status !== 'active') continue
+      if (b.festival_id !== festival || b.age_group !== ageGroup || !b.my_team || !b.opp) continue
+      const mine = { team_id: b.my_side === 'a' ? b.team_a : b.team_b, ...b.my_team }
+      const opp = { team_id: b.opp.id, name: b.opp.name, color: b.opp.color }
+      const [a, bb] = b.my_side === 'a' ? [mine, opp] : [opp, mine]
+      out.push({
+        id: b.id,
+        current_q: b.current_q,
+        total_q: b.total_q,
+        a: { ...a, score: b.score_a },
+        b: { ...bb, score: b.score_b },
+      })
+    }
+    return out
   },
 }
 
@@ -454,6 +502,8 @@ export async function simulateIncomingChallenge(mode: BattleMode = 'team'): Prom
     winner: null,
     last_reveal: null,
     festival_id: me.festival_id,
+    age_group: me.age_group,
+    my_team: mode === 'team' ? { name: team!.name, color: team!.color } : undefined,
     questions: pickQuestions(questionBank(me.festival_id)),
     accept_at: NEVER,
     created_at: Date.now(),

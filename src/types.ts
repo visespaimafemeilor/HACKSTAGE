@@ -165,6 +165,15 @@ export interface LeaderboardEntry {
   score: number
 }
 
+/** Un battle pe echipe în desfășurare, pentru proiector: doar numele, culoarea și scorul din battle. */
+export interface LiveBattleSummary {
+  id: string
+  current_q: number
+  total_q: number
+  a: LeaderboardEntry
+  b: LeaderboardEntry
+}
+
 /** Întrebarea curentă, fără câmpul correct. */
 export interface BattleQuestion {
   idx: number

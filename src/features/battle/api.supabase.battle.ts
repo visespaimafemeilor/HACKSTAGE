@@ -6,7 +6,7 @@
 import { supabase } from '../../lib/supabase'
 import type { Api } from '../../services/api'
 import { toApiError } from '../../services/supabase-errors'
-import { ApiError, type Battle, type BattleMode, type BattleQuestion, type OpenBattle } from '../../types'
+import { ApiError, type Battle, type BattleMode, type BattleQuestion, type LeaderboardEntry, type OpenBattle } from '../../types'
 import { avatarUrl } from '../user/api.supabase.user'
 
 export type BattleSupabaseApi = Pick<
@@ -20,6 +20,8 @@ export type BattleSupabaseApi = Pick<
   | 'getBattle'
   | 'getIncomingChallenges'
   | 'getOpenBattles'
+  | 'getPublicLeaderboard'
+  | 'getPublicLiveBattles'
 >
 
 /** Rândul brut din tabelul battles. */
@@ -106,4 +108,26 @@ export const battleSupabase: BattleSupabaseApi = {
   },
 
   getOpenBattles: fetchOpenBattles,
+
+  // ── proiector: funcții security definer apelabile și de anon (20261212210100_public_leaderboard.sql) ──
+  async getPublicLeaderboard(festival, ageGroup) {
+    const rows = await rpc<LeaderboardEntry[] | null>('public_leaderboard', { p_festival: festival, p_age_group: ageGroup })
+    return (rows ?? []).map((r) => ({ ...r, score: Number(r.score) }))
+  },
+
+  async getPublicLiveBattles(festival, ageGroup) {
+    type Row = {
+      id: string; current_q: number; total_q: number
+      a_id: string; a_name: string; a_color: string; a_score: number
+      b_id: string; b_name: string; b_color: string; b_score: number
+    }
+    const rows = await rpc<Row[] | null>('public_live_battles', { p_festival: festival, p_age_group: ageGroup })
+    return (rows ?? []).map((r) => ({
+      id: r.id,
+      current_q: r.current_q,
+      total_q: r.total_q,
+      a: { team_id: r.a_id, name: r.a_name, color: r.a_color, score: Number(r.a_score) },
+      b: { team_id: r.b_id, name: r.b_name, color: r.b_color, score: Number(r.b_score) },
+    }))
+  },
 }

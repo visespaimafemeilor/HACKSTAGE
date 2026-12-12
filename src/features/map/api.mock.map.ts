@@ -219,6 +219,17 @@ export async function getMyTeamInMapWorld(): Promise<Team | null> {
 }
 
 /** Coada în care stă utilizatorul curent (după joinQueue) sau null. Folosit de mock-ul de echipă. */
+/**
+ * Echipele (de boți și cele create în mock) dintr-o grupă, pentru proiector: doar nume, culoare și câți
+ * membri. Fără profil, deci fără filtrul pe ghost (pe server: public_leaderboard nu arată nici poziții).
+ */
+export function publicTeams(festivalId: string, ageGroup: string): { team_id: string; name: string; color: string; size: number }[] {
+  if (festivalId !== festival.id) return []
+  return world.teams
+    .filter((t) => t.age_group === ageGroup && t.member_ids.length > 0)
+    .map((t) => ({ team_id: t.id, name: t.name, color: t.color, size: t.member_ids.length }))
+}
+
 export function myQueuePosition(): { queue_id: string; x: number; y: number } | null {
   const p = currentProfile()
   return (p && stored.positions[p.id]) || null

@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { Button, ErrorState, ErrorText, LoadingBlock, Skeleton, Spinner } from '../../components/ui'
 import { Icon } from '../../components/icons'
 import { api } from '../../services/api'
-import type { PlayerMarker, Team, TeamMarker } from '../../types'
+import type { FestivalId, PlayerMarker, Team, TeamMarker } from '../../types'
 import { useTeam } from '../team/useTeam'
 import { useSession } from '../user/session'
 import { Avatar } from '../user/Avatar'
@@ -20,6 +20,7 @@ import {
   type Opponent,
 } from './currentBattle'
 import { PENDING_SECONDS, QUESTION_SECONDS, TOTAL_QUESTIONS } from './constants'
+import { Leaderboard } from './Leaderboard'
 import { useBattle } from './useBattle'
 
 /** Partea ta din scoreboard: echipa ta sau, la 1 vs 1, tu. */
@@ -56,7 +57,7 @@ export function BattleScreen() {
   // un battle pe echipe pornit înainte să ieși din echipă nu mai are cu cine continua
   if (current && current.opponent.mode === 'team' && !team) {
     saveCurrentBattle(null)
-    return <Lobby team={null} minor={profile.age_group === '14_15'} onStarted={open} />
+    return <Lobby team={null} minor={profile.age_group === '14_15'} festival={profile.festival_id} onStarted={open} />
   }
 
   if (current) {
@@ -68,7 +69,7 @@ export function BattleScreen() {
     return <BattleRun key={current.battleId} me={me} mySideId={mySideId} current={current} onClose={() => open(null)} />
   }
 
-  return <Lobby team={team} minor={profile.age_group === '14_15'} onStarted={open} />
+  return <Lobby team={team} minor={profile.age_group === '14_15'} festival={profile.festival_id} onStarted={open} />
 }
 
 // ── lobby ────────────────────────────────────────────────────────────────
@@ -78,10 +79,12 @@ type Mode = 'team' | 'solo'
 function Lobby({
   team,
   minor,
+  festival,
   onStarted,
 }: {
   team: Team | null
   minor: boolean
+  festival: FestivalId
   onStarted: (c: CurrentBattle) => void
 }) {
   // fără echipă se poate juca doar 1 vs 1
@@ -150,6 +153,8 @@ function Lobby({
       ) : (
         <SoloLobby minor={minor} busy={busy} onChallenge={(p) => run(p.user_id, () => startSoloBattle(p))} />
       )}
+
+      <Leaderboard festival={festival} myTeamId={team?.id ?? null} />
     </div>
   )
 }
