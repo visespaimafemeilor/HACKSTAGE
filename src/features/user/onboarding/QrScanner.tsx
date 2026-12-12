@@ -50,6 +50,10 @@ export function QrScanner({ onResult, onClose }: { onResult: (text: string) => v
         { facingMode: 'environment' },
         {
           fps: 10,
+          // Cerem o imagine pătrată, cât caseta. Dacă telefonul nu poate, arătăm imaginea întreagă (vezi caseta de
+          // mai jos): decupată, pătratul de scanare stătea centrat pe imaginea întreagă, adică mult sub centrul a ce
+          // vedeai, iar codul ținut „la mijloc” nu era citit niciodată.
+          videoConstraints: { facingMode: 'environment', aspectRatio: { ideal: 1 } },
           qrbox: (w, h) => {
             const side = Math.floor(Math.min(w, h) * 0.75)
             return { width: side, height: side }
@@ -98,7 +102,9 @@ export function QrScanner({ onResult, onClose }: { onResult: (text: string) => v
 
   return (
     <div className="flex flex-col gap-3">
-      {liveAvailable && <div id={liveId} className="aspect-square w-full overflow-hidden rounded-[22px] bg-black" />}
+      {liveAvailable && (
+        <div id={liveId} className="min-h-60 w-full overflow-hidden rounded-[22px] bg-black [&_video]:block" />
+      )}
       <div id={fileId} hidden />
       {shownError && (
         <p role="alert" className="text-sm text-danger">
