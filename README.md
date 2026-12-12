@@ -41,13 +41,22 @@ Fiecare folder are:
 - `src/components/`: butoane, chipuri, AppShell cu bara de jos
 - `src/services/mock-utils.ts`: `delay`, `load`, `save`, `notImplemented`
 - `package.json`, `vite.config.ts`, `index.html`
-- `scripts/make-tickets.mjs`: generează biletele demo în `src/features/user/data/demo-tickets.json`
+- `scripts/make-tickets.ts`: generează biletele demo (`src/features/user/data/demo-tickets.json`) și QR-urile de test (`tickets/`)
 
 ## Bilete
 
 Semnătura e `HMAC-SHA256(<payload base64url>, TICKET_SECRET)` în hex. Mock-ul folosește secretul de
-dezvoltare `queueup-dev-secret`; pentru backend-ul real biletele se regenerează cu secretul adevărat:
+dezvoltare `queueup-dev-secret`.
 
 ```bash
-TICKET_SECRET=... node scripts/make-tickets.mjs > src/features/user/data/demo-tickets.json
+npm run tickets
 ```
+
+- scrie biletele din butonul „Bilet demo” în `src/features/user/data/demo-tickets.json`;
+- face câte un QR pentru fiecare bilet în `tickets/` (ignorat de git): deschide `tickets/index.html`
+  pe laptop și scanează cu telefonul. Pe lângă personajele demo există bilete pentru fiecare vârstă,
+  cazuri la limită (18 ani a doua zi / fix în prima zi), un bilet sub 14 ani și unul falsificat
+  (cardurile roșii trebuie respinse).
+
+Fără `TICKET_SECRET` în `.env`, biletele se semnează cu secretul mock-ului. Pentru backend-ul real pune în
+`.env` același `TICKET_SECRET` ca în Edge Function `claim-ticket` și rulează din nou comanda.

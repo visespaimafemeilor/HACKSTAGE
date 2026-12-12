@@ -15,7 +15,8 @@
     "test:icebreaker": "node scripts/test-icebreaker.mjs",
     "test:icebreaker-fn": "node scripts/test-icebreaker-fn.mjs",
     "test": "vitest run",
-    "validate:data": "tsx scripts/validate-data.ts"
+    "validate:data": "tsx scripts/validate-data.ts",
+    "tickets": "node --env-file-if-exists=.env --import tsx scripts/make-tickets.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -33,12 +34,14 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/leaflet": "^1.9.14",
     "@types/node": "^26.6.6",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
+    "qrcode": "^1.5.4",
     "tailwindcss": "^4.3.5",
-    "tsx": "^4.19.2",
+    "tsx": "^4.23.15",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0",

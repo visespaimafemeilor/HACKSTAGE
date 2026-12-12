@@ -192,8 +192,9 @@ function scheduleFollowUps(me: Profile, team: Team) {
 
 /** Oamenii din aceeași coadă care pot intra în echipă cu `me`, cei mai compatibili primii. */
 function candidates(me: Profile, queueId: string, exclude: Set<string>): Profile[] {
-  // În mock toți boții stau la coada implicită; pe server filtrul e pe positions.queue_id.
-  if (queueId !== DEFAULT_QUEUE) return []
+  // În mock boții sunt considerați la coada ta (cea salvată de hartă în qu.position), oricare ar fi ea;
+  // pe server filtrul e pe positions.queue_id.
+  void queueId
   return BOTS.filter(
     (b) =>
       // filtrul de siguranță vine primul: un minor nu ajunge niciodată cu un adult
