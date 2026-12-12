@@ -23,7 +23,8 @@ import { useSession } from '../user/session';
 import { Button } from '../../components/ui';
 import { ThemeToggle } from '../../components/ThemeProvider';
 import { Icon } from '../../components/icons';
-import type { PlayerMarker, Team } from '../../types';
+import type { Festival, PlayerMarker, Team } from '../../types';
+import festivals from '../user/data/festivals.json';
 import { startSoloBattle } from '../battle/currentBattle';
 import { Avatar } from '../user/Avatar';
 
@@ -58,6 +59,7 @@ export default function MapScreen() {
   const say = useCallback((text: string, tone?: ToastMsg['tone']) => setToast({ id: Date.now(), text, tone }), []);
 
   const otherFestival = !!me && me.festival_id !== festival.id;
+  const myFestivalName = (festivals as Festival[]).find((f) => f.id === me?.festival_id)?.name ?? festival.name;
   const teamsAllowed = !!me && me.age_group !== '14_15' && !otherFestival; // 14–15: fără hartă cu persoane
 
   useEffect(() => { api.getMyTeam().then(setMyTeam).catch(() => {}); }, []);
@@ -186,7 +188,7 @@ export default function MapScreen() {
       <header className="safe-top pointer-events-none absolute inset-x-0 top-0 z-[1000]">
         <div className="pointer-events-auto mx-3 mb-2 flex items-center justify-between gap-2 rounded-full bg-surface py-1 pl-5 pr-1 shadow-[0_1px_3px_rgba(0,0,0,.25)]">
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-bold leading-tight">{festival.name}</h1>
+            <h1 className="truncate text-lg font-bold leading-tight">{otherFestival ? myFestivalName : festival.name}</h1>
             <p className="truncate text-xs text-muted">{me ? `${me.display_name} · ${AGE_LABEL[me.age_group]}` : 'Se încarcă profilul…'}</p>
           </div>
           <div className="flex items-center">
@@ -209,7 +211,7 @@ export default function MapScreen() {
         )}
         {otherFestival && (
           <p className="pointer-events-auto mx-3 mt-1 rounded-2xl bg-surface px-4 py-2.5 text-sm">
-            Biletul tău e pentru alt festival. Harta lui nu e încă în aplicație.
+            Harta {myFestivalName} nu e încă în aplicație. Mai jos e harta Nibiru, doar ca exemplu.
           </p>
         )}
         {densityError != null && (
