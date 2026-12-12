@@ -1,7 +1,9 @@
 // Ecranul Battle (RT-03): lobby → provocare → 5 întrebări cu countdown → reveal → rezultat.
 // Două moduri: pe echipe (echipă contra echipă) și 1 vs 1 (jucătorii solo de pe hartă).
+// Trei jocuri (games.ts): Trivia (implicit), Emoji și Poze („Ghicește artistul”: o porțiune din fața unui
+// artist din line-up, deasupra celor 4 variante).
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, ErrorState, ErrorText, LoadingBlock, Skeleton, Spinner } from '../../components/ui'
 import { Icon } from '../../components/icons'
@@ -114,7 +116,7 @@ function Lobby({
       <header>
         <h1 className="page-title">Battle</h1>
         <p className="mt-2 text-muted">
-          Alegi jocul (trivia sau ghicește piesa după emoji) și provoci o echipă sau un jucător. Un răspuns corect
+          Alegi jocul (trivia, ghicește piesa după emoji sau ghicește artistul din poză) și provoci o echipă sau un jucător. Un răspuns corect
           dat repede aduce mai multe puncte decât unul dat în ultima secundă. Runda se încheie când au răspuns toți
           sau când expiră timpul.
         </p>
@@ -203,12 +205,15 @@ function SettingsPicker({ value, onChange }: { value: BattleSettings; onChange: 
   )
 }
 
-/** Jocul battle-ului: câte un card pe joc, cu numele și ce faci în el. */
+/**
+ * Jocul battle-ului: câte un card pe joc (emoji + nume), iar dedesubt ce faci în jocul ales. Cu trei jocuri,
+ * descrierile nu mai încap în carduri pe un telefon.
+ */
 function GamePicker({ value, onChange }: { value: BattleGame; onChange: (g: BattleGame) => void }) {
   return (
     <div role="radiogroup" aria-label="Jocul" className="flex flex-col gap-2">
       <span className="text-sm text-muted">Jocul</span>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {BATTLE_GAMES.map((g) => {
           const on = value === g.id
           return (
@@ -220,17 +225,19 @@ function GamePicker({ value, onChange }: { value: BattleGame; onChange: (g: Batt
               aria-label={g.name}
               aria-description={g.description}
               onClick={() => onChange(g.id)}
-              className={`flex min-h-24 flex-col items-start gap-1 rounded-2xl p-3 text-left transition-colors ${on ? 'bg-accent text-on-accent' : 'bg-bg text-fg hover:bg-surface-2'}`}
+              className={`flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl p-2 text-center transition-colors ${on ? 'bg-accent text-on-accent' : 'bg-bg text-fg hover:bg-surface-2'}`}
             >
               <span className="text-2xl leading-none" aria-hidden>
                 {g.emoji}
               </span>
               <span className="font-semibold">{g.label}</span>
-              <span className={`text-xs leading-snug ${on ? 'text-on-accent/80' : 'text-muted'}`}>{g.description}</span>
             </button>
           )
         })}
       </div>
+      <p className="text-xs leading-snug text-muted">
+        <b className="font-semibold text-fg">{battleGame(value).name}</b>: {battleGame(value).description}
+      </p>
     </div>
   )
 }
@@ -566,7 +573,8 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
       )}
 
       {phase === 'question' && question && (
-        <section className="flex flex-col gap-4">
+        // la poze, totul mai strâns, ca poza și cele 4 variante să încapă pe un telefon fără scroll
+        <section className={`flex flex-col ${game.id === 'face' ? 'gap-3' : 'gap-4'}`}>
           <div className="flex items-center justify-between text-sm text-muted">
             <span>
               {game.id === 'trivia' ? 'Întrebarea' : game.name} · {question.idx + 1} din {battle.total_q}
@@ -581,7 +589,7 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
               style={{ width: `${(secondsLeft / questionSeconds(battle)) * 100}%` }}
             />
           </div>
-          <QuestionText game={game.id} text={question.text} />
+          <QuestionText game={game.id} text={question.text} image={question.image} />
           <div className="flex flex-col gap-2">
             {question.options.map((o, i) => {
               const picked = choices[question.idx]
@@ -593,7 +601,7 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
                   disabled={answered}
                   onClick={() => answer(i)}
                   aria-pressed={picked === i}
-                  className={`flex min-h-16 items-center gap-3 rounded-2xl px-4 text-left text-lg transition-colors ${
+                  className={`flex items-center gap-3 rounded-2xl px-4 text-left text-lg transition-colors ${game.id === 'face' ? 'min-h-13' : 'min-h-16'} ${
                     picked === i
                       ? 'bg-accent text-on-accent'
                       : answered
@@ -681,7 +689,7 @@ function Reveal({
   game,
   footer,
 }: {
-  question?: { text: string; options: string[] }
+  question?: { text: string; options: string[]; image?: string | null }
   correct: number
   picked?: number
   game: BattleGame
@@ -701,6 +709,9 @@ function Reveal({
             <p className="text-center text-4xl tracking-widest" aria-label={`Emoji: ${question.text}`}>
               {question.text}
             </p>
+          ) : game === 'face' && question.image ? (
+            // la reveal se vede și cine era
+            <FaceImage key={question.image} src={question.image} small caption={`Era ${question.options[correct]}`} />
           ) : (
             <p className="text-center text-muted">{question.text}</p>
           )}
@@ -783,8 +794,19 @@ function Centered({ children }: { children: ReactNode }) {
   return <section className="flex flex-col items-center gap-3 py-6 text-center">{children}</section>
 }
 
-/** Textul întrebării: la emoji, rândul de emoji mare, centrat, cu întrebarea deasupra. */
-function QuestionText({ game, text }: { game: BattleGame; text: string }) {
+/**
+ * Textul întrebării: la emoji, rândul de emoji mare, centrat, cu întrebarea deasupra; la poze, poza decupată
+ * deasupra întrebării.
+ */
+function QuestionText({ game, text, image }: { game: BattleGame; text: string; image?: string | null }) {
+  if (game === 'face') {
+    return (
+      <>
+        {image && <FaceImage key={image} src={image} />}
+        <h2 className="text-center text-xl font-semibold leading-snug">{text}</h2>
+      </>
+    )
+  }
   if (game !== 'emoji') return <h2 className="text-2xl font-semibold leading-snug">{text}</h2>
   return (
     <div className="flex flex-col items-center gap-3 rounded-[22px] bg-surface px-4 py-6">
@@ -793,5 +815,44 @@ function QuestionText({ game, text }: { game: BattleGame; text: string }) {
         {text}
       </p>
     </div>
+  )
+}
+
+/**
+ * Poza decupată la „Ghicește artistul”: pătrată, cu colțuri rotunjite și un schelet cât se încarcă.
+ * E un fișier separat, deja decupat (nu poza întreagă cu crop din CSS), numit după id-ul întrebării.
+ * `key={src}` la folosire, ca scheletul să apară din nou la poza următoare.
+ */
+function FaceImage({ src, small = false, caption }: { src: string; small?: boolean; caption?: string }) {
+  const [state, setState] = useState<'loading' | 'loaded' | 'error'>('loading')
+  const ref = useRef<HTMLImageElement>(null)
+  // poza preîncărcată (useBattle) poate fi deja gata înainte de onLoad
+  useEffect(() => {
+    if (ref.current?.complete && ref.current.naturalWidth > 0) setState('loaded')
+  }, [])
+  return (
+    <figure className={`mx-auto flex w-full flex-col items-center gap-2 ${small ? 'max-w-[min(8rem,16vh)]' : 'max-w-[min(16rem,20vh)]'}`}>
+      <div className="relative aspect-square w-full overflow-hidden rounded-[22px] bg-surface">
+        {state === 'loading' && <Skeleton className="absolute inset-0 h-full w-full rounded-[22px]" />}
+        {state === 'error' ? (
+          <div className="grid h-full place-items-center p-3 text-center text-sm text-muted">Poza nu s-a încărcat</div>
+        ) : (
+          <img
+            ref={ref}
+            src={src}
+            alt={caption ?? 'O porțiune din fața unui artist din line-up'}
+            width={400}
+            height={400}
+            decoding="async"
+            draggable={false}
+            onLoad={() => setState('loaded')}
+            onError={() => setState('error')}
+            className={`h-full w-full select-none object-cover transition-opacity duration-200 ${state === 'loaded' ? 'opacity-100' : 'opacity-0'}`}
+          />
+        )}
+      </div>
+      {state === 'loading' && <span className="sr-only">Se încarcă poza</span>}
+      {caption && <figcaption className="text-center font-semibold">{caption}</figcaption>}
+    </figure>
   )
 }

@@ -89,6 +89,15 @@ async function fetchOpenBattles(): Promise<OpenBattle[]> {
   return rows.map((r) => toOpenBattle(r, urls))
 }
 
+/** Întrebarea curentă de la battle_question: la poze, `image` e calea din bucket, nu URL-ul. */
+type QuestionRow = Omit<BattleQuestion, 'image'> & { image?: string | null }
+
+export const FACE_BUCKET = 'artist-faces'
+/** Calea din bucket-ul public artist-faces → URL-ul pozei (fără cerere în plus: e un URL public). */
+export function faceImageUrl(path: string): string {
+  return supabase().storage.from(FACE_BUCKET).getPublicUrl(path).data.publicUrl
+}
+
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase().rpc(fn, args)
   if (error) throw toApiError(error)
@@ -101,7 +110,10 @@ export const battleSupabase: BattleSupabaseApi = {
   challengePlayer: (userId, s) =>
     rpc<Battle>('battle_challenge_player', { p_user: userId, p_total: s?.total ?? null, p_seconds: s?.seconds ?? null, p_game: s?.game ?? null }),
   respond: (battleId, accept) => rpc<Battle>('battle_respond', { p_battle: battleId, p_accept: accept }),
-  getQuestion: (battleId) => rpc<BattleQuestion>('battle_question', { p_battle: battleId }),
+  async getQuestion(battleId) {
+    const q = await rpc<QuestionRow>('battle_question', { p_battle: battleId })
+    return { ...q, image: q.image ? faceImageUrl(q.image) : null }
+  },
   async submitAnswer(battleId, idx, choice) {
     await rpc('submit_answer', { p_battle: battleId, p_idx: idx, p_choice: choice })
     return { ok: true }
@@ -147,6 +159,7 @@ export const battleSupabase: BattleSupabaseApi = {
       id: string; current_q: number; total_q: number
       a_id: string; a_name: string; a_color: string; a_score: number
       b_id: string; b_name: string; b_color: string; b_score: number
+      game?: BattleGame | null
     }
     const rows = await rpc<Row[] | null>('public_live_battles', { p_festival: festival, p_age_group: ageGroup })
     return (rows ?? []).map((r) => ({
@@ -155,6 +168,7 @@ export const battleSupabase: BattleSupabaseApi = {
       total_q: r.total_q,
       a: { team_id: r.a_id, name: r.a_name, color: r.a_color, score: Number(r.a_score) },
       b: { team_id: r.b_id, name: r.b_name, color: r.b_color, score: Number(r.b_score) },
+      game: r.game ?? 'trivia',
     }))
   },
 }

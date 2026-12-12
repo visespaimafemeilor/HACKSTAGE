@@ -279,10 +279,11 @@ export interface Battle {
 /**
  * Jocul unui battle, ales de cine provoacă. Toate au întrebări cu 4 variante, aceleași puncte și același timp:
  *   - 'trivia': întrebări despre artiști și festival (implicit, ca battle-urile vechi);
- *   - 'emoji': „Ghicește piesa după emoji” — întrebarea e un rând de emoji, variantele sunt piese.
+ *   - 'emoji': „Ghicește piesa după emoji” — întrebarea e un rând de emoji, variantele sunt piese;
+ *   - 'face': „Ghicește artistul” — o porțiune decupată din fața unui artist din line-up, variantele sunt artiști.
  * Un joc nou se adaugă aici, în BATTLE_GAMES (src/features/battle/games.ts) și în public.battle_games.
  */
-export type BattleGame = 'trivia' | 'emoji'
+export type BattleGame = 'trivia' | 'emoji' | 'face'
 
 /** Ce alege cine provoacă: jocul, numărul de întrebări (3–10) și secundele pe întrebare (5–30). */
 export interface BattleSettings {
@@ -346,6 +347,8 @@ export interface LiveBattleSummary {
   total_q: number
   a: LeaderboardEntry
   b: LeaderboardEntry
+  /** lipsă = 'trivia' */
+  game?: BattleGame
 }
 
 /** Întrebarea curentă, fără câmpul correct. */
@@ -353,6 +356,8 @@ export interface BattleQuestion {
   idx: number
   text: string
   options: string[]
+  /** doar la 'face': URL-ul pozei decupate (fișier separat, numit după id-ul întrebării) */
+  image?: string | null
   ends_at: string
 }
 

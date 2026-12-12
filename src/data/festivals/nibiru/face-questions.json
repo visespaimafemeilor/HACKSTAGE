@@ -1,0 +1,12 @@
+[
+  {"id": "f001", "text": "Cine e artistul din poză?", "image": "nibiru/f001.webp", "options": ["Travis Scott", "Inna", "Delia", "DJ Snake"], "correct": 1, "artist_id": "inna"},
+  {"id": "f002", "text": "Cine e artistul din poză?", "image": "nibiru/f002.webp", "options": ["Smiley", "Irina Rimes", "Future", "Travis Scott"], "correct": 3, "artist_id": "travis-scott"},
+  {"id": "f003", "text": "Cine e artistul din poză?", "image": "nibiru/f003.webp", "options": ["Delia", "Alexandra Stan", "Puya", "Ian"], "correct": 0, "artist_id": "delia"},
+  {"id": "f004", "text": "Cine e artistul din poză?", "image": "nibiru/f004.webp", "options": ["Andra", "Theo Rose", "DJ Snake", "Connect-R"], "correct": 2, "artist_id": "dj-snake"},
+  {"id": "f005", "text": "Cine e artistul din poză?", "image": "nibiru/f005.webp", "options": ["Nane", "Antonia", "Smiley", "Playboi Carti"], "correct": 2, "artist_id": "smiley"},
+  {"id": "f006", "text": "Cine e artistul din poză?", "image": "nibiru/f006.webp", "options": ["Irina Rimes", "Don Toliver", "Oscar", "Feli"], "correct": 0, "artist_id": "irina-rimes"},
+  {"id": "f007", "text": "Cine e artistul din poză?", "image": "nibiru/f007.webp", "options": ["Mira", "Inna", "Travis Scott", "Future"], "correct": 3, "artist_id": "future"},
+  {"id": "f008", "text": "Cine e artistul din poză?", "image": "nibiru/f008.webp", "options": ["Delia", "Alexandra Stan", "DJ Snake", "Smiley"], "correct": 1, "artist_id": "alexandra-stan"},
+  {"id": "f009", "text": "Cine e artistul din poză?", "image": "nibiru/f009.webp", "options": ["Puya", "Irina Rimes", "Future", "Alexandra Stan"], "correct": 0, "artist_id": "puya"},
+  {"id": "f010", "text": "Cine e artistul din poză?", "image": "nibiru/f010.webp", "options": ["Puya", "Andra", "Theo Rose", "Ian"], "correct": 3, "artist_id": "ian"}
+]

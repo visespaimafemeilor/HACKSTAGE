@@ -34,6 +34,7 @@ import { festivalDay } from './festivalDay'
 import { z } from 'zod'
 import nibiruQuestions from '../../data/festivals/nibiru/questions.json'
 import emojiQuestions from '../../data/games/emoji.json'
+import nibiruFaceQuestions from '../../data/festivals/nibiru/face-questions.json'
 import { DEFAULT_GAME, isBattleGame } from './games'
 import { QuestionSchema } from '../../data/schemas'
 import { QUESTIONS, type MockQuestion } from './data/questions'
@@ -64,10 +65,23 @@ const BATTLES_KEY = 'qu.battles'
 const QUESTION_BANKS: Record<string, MockQuestion[]> = { nibiru: z.array(QuestionSchema).parse(nibiruQuestions) }
 /** Întrebările celorlalte jocuri (ca pe server: game = id-ul jocului, aceleași la toate festivalurile). */
 const GAME_BANKS: Partial<Record<BattleGame, MockQuestion[]>> = { emoji: z.array(QuestionSchema).parse(emojiQuestions) }
-function questionBank(festivalId: string | undefined, game: BattleGame = DEFAULT_GAME): MockQuestion[] {
+
+/** O întrebare „Ghicește artistul”: `image` = calea în bucket-ul artist-faces (ex. nibiru/f001.webp). */
+type FaceQuestion = MockQuestion & { image?: string }
+/** „Ghicește artistul”: artiștii din line-up-ul fiecărui festival (face-questions.json). Fără set: niciuna. */
+const FACE_BANKS: Record<string, FaceQuestion[]> = { nibiru: z.array(QuestionSchema).parse(nibiruFaceQuestions) }
+
+function questionBank(festivalId: string | undefined, game: BattleGame = DEFAULT_GAME): FaceQuestion[] {
+  if (game === 'face') return (festivalId && FACE_BANKS[festivalId]) || []
   if (game !== 'trivia') return GAME_BANKS[game] ?? []
   return (festivalId && QUESTION_BANKS[festivalId]) || QUESTIONS
 }
+
+/**
+ * URL-ul pozei în mock: placeholderele din public/artist-faces/ (aceeași cale ca în bucket). Nu intră în
+ * bundle (nu se importă) și nici în precache-ul PWA (vite.config.ts → workbox.globIgnores).
+ */
+const faceUrl = (path: string) => `${import.meta.env?.BASE_URL ?? '/'}artist-faces/${path}`
 
 /** Clasamentul zilei: primii 50, plus rândul tău dacă ești mai jos (ca pe server). */
 const DAILY_TOP = 50
@@ -289,6 +303,10 @@ function pickQuestions(bank: MockQuestion[], total: number): number[] {
   const all = bank.map((_, i) => i)
   const out: number[] = []
   while (out.length < total && all.length) out.push(all.splice(Math.floor(Math.random() * all.length), 1)[0])
+  // ca battle_pick_rounds: fără destule întrebări în jocul ăsta (ex. poze la un festival fără set), BAD_INPUT
+  if (out.length < total) {
+    throw new ApiError('BAD_INPUT', 'Nu sunt destule întrebări pentru jocul ăsta. Alege mai puține întrebări.')
+  }
   return out
 }
 
@@ -422,8 +440,14 @@ export const battleMock: BattleApi = {
     advance(b)
     if (b.status !== 'active' || !b.q_ends_at) throw new ApiError('BAD_INPUT', 'Battle-ul nu e în desfășurare.')
     const q = questionBank(b.festival_id, b.game)[b.questions[b.current_q]]
-    // fără câmpul `correct`
-    return { idx: b.current_q, text: q.text, options: [...q.options], ends_at: b.q_ends_at }
+    // fără câmpul `correct` (și, la poze, doar calea pozei, fără artist_id)
+    return {
+      idx: b.current_q,
+      text: q.text,
+      options: [...q.options],
+      image: b.game === 'face' && q.image ? faceUrl(q.image) : null,
+      ends_at: b.q_ends_at,
+    }
   },
 
   async submitAnswer(battleId: string, idx: number, choice: number) {
@@ -573,6 +597,7 @@ export const battleMock: BattleApi = {
         total_q: b.total_q,
         a: { ...a, score: b.score_a },
         b: { ...bb, score: b.score_b },
+        game: b.game ?? DEFAULT_GAME,
       })
     }
     return out
@@ -585,7 +610,7 @@ export const battleMock: BattleApi = {
  * O echipă de boți (sau, la 1 vs 1, un jucător bot) din grupa ta te provoacă. Pe Supabase asta vine de
  * la un alt telefon; în mock nu există altcineva, așa că o pornim de aici ca fluxul ChallengeModal
  * (accept / refuz / expirare) să se poată testa fără backend.
- * Din consolă: `__quMock.challenge()` sau `__quMock.challenge('solo')`.
+ * Din consolă: `__quMock.challenge()`, `__quMock.challenge('solo')` sau cu alt joc, ex. `__quMock.challenge('team', 'face')`.
  */
 export async function simulateIncomingChallenge(mode: BattleMode = 'team', game: BattleGame = DEFAULT_GAME): Promise<OpenBattle> {
   if (!isBattleGame(game)) throw new ApiError('BAD_INPUT', 'Jocul ales nu există.')

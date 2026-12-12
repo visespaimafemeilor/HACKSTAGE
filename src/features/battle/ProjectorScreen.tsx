@@ -14,6 +14,7 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../../services/api'
 import type { AgeGroup, Festival, FestivalId, LeaderboardEntry, LiveBattleSummary } from '../../types'
 import festivals from '../user/data/festivals.json'
+import { battleGame } from './games'
 import { LeaderboardList } from './Leaderboard'
 
 const POLL_MS = 1000
@@ -134,6 +135,10 @@ export function ProjectorScreen() {
                   <div className="flex items-center justify-between text-[1vw] text-muted">
                     <span>
                       Runda {Math.min(b.current_q + 1, b.total_q)} din {b.total_q}
+                    </span>
+                    {/* doar jocul: proiectorul nu arată niciodată întrebarea sau poza */}
+                    <span className="rounded-full bg-surface-2 px-[0.7vw] py-[0.2vh] font-semibold uppercase tracking-wider">
+                      {battleGame(b).label}
                     </span>
                   </div>
                   {[b.a, b.b].map((side) => (

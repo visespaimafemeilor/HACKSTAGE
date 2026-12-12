@@ -50,8 +50,8 @@ language sql as $$
 $$;
 
 -- ═══ 1. jocurile există și nu se văd din client ══════════════════════════
-select pg_temp.expect('jocurile: trivia și emoji',
-  (select string_agg(id, ',' order by id) from public.battle_games), 'emoji,trivia');
+select pg_temp.expect('jocurile: trivia, emoji și face (Ghicește artistul, 20261213010000_battle_faces.sql)',
+  (select string_agg(id, ',' order by id) from public.battle_games), 'emoji,face,trivia');
 select pg_temp.expect('destule întrebări emoji pentru 10 runde',
   ((select count(*) from public.questions where game = 'emoji') >= 10)::text, 'true');
 select pg_temp.expect('battle_games nu se citește din client',

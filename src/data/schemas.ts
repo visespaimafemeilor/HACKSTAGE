@@ -51,12 +51,24 @@ export const PoiSchema = z.object({
 
 export const ArtistSchema = z.object({ id: slug, name: z.string().min(1) });
 
+/**
+ * Calea pozei decupate în bucket-ul artist-faces: „<festival>/<id întrebare>.webp” (ex. nibiru/f001.webp).
+ * Numele fișierului e id-ul întrebării, niciodată numele artistului.
+ */
+export const FaceImagePathSchema = z.string().regex(/^[a-z0-9-]+\/[a-z]{0,2}[0-9]+\.webp$/, 'poza e <festival>/<id>.webp');
+
+/**
+ * O întrebare cu 4 variante. Jocul ei (trivia, emoji, face) îl dă fișierul în care stă
+ * (scripts/gen-questions-seed.ts); `image` există doar la „Ghicește artistul” (face-questions.json).
+ */
 export const QuestionSchema = z.object({
   id: z.string().min(1),
   text: z.string().min(1),
   options: z.array(z.string().min(1)).length(4),
   correct: z.number().int().min(0).max(3),
   artist_id: slug.optional(),
+  /** doar la „Ghicește artistul”: calea pozei decupate în Storage (bucket artist-faces) */
+  image: FaceImagePathSchema.optional(),
 });
 
 /** Scenele, programul pe zile și publicul așteptat (lineup.json). `day` = ziua festivalului, de la 1. */

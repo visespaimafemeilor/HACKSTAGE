@@ -6,7 +6,9 @@
  *   - src/features/battle/data/questions.ts         →  întrebări generale (festival_id null), folosite
  *     de festivalurile care nu au încă destule întrebări ale lor (ex. Beach, Please!);
  *   - src/data/games/<joc>.json                     →  întrebările altor jocuri de battle (game = <joc>,
- *     festival_id null), de ex. emoji.json pentru „Ghicește piesa după emoji”.
+ *     festival_id null), de ex. emoji.json pentru „Ghicește piesa după emoji”;
+ *   - src/data/festivals/<festival>/face-questions.json → „Ghicește artistul” (game = 'face'), cu calea
+ *     pozei în bucket-ul artist-faces (pozele se urcă separat, vezi supabase/README.md).
  * Re-rulabil: "on conflict do update".
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -35,6 +37,13 @@ for (const festival of readdirSync(festRoot)) {
   if (!existsSync(file)) continue
   const list = z.array(QuestionSchema).parse(JSON.parse(readFileSync(file, 'utf8')))
   rows.push(...list.map((x) => ({ ...x, id: `${festival}:${x.id}`, festival_id: festival, game: 'trivia' })))
+
+  // „Ghicește artistul”: artiștii din line-up-ul festivalului, deci întrebările sunt ale festivalului
+  const faces = join(festRoot, festival, 'face-questions.json')
+  if (existsSync(faces)) {
+    const list = z.array(QuestionSchema).parse(JSON.parse(readFileSync(faces, 'utf8')))
+    rows.push(...list.map((x) => ({ ...x, id: `${festival}:${x.id}`, festival_id: festival, game: 'face' })))
+  }
 }
 
 // 2) întrebările generale
@@ -61,6 +70,8 @@ const ids = new Set<string>()
 for (const r of rows) {
   if (ids.has(r.id)) throw new Error(`id duplicat: ${r.id}`)
   ids.add(r.id)
+  // ca questions_face_image din baza de date: poză doar la „Ghicește artistul”, și acolo mereu
+  if ((r.game === 'face') !== !!r.image) throw new Error(`${r.id}: image doar (și mereu) la jocul face`)
 }
 
 const count = (f: string | null) => rows.filter((r) => r.festival_id === f && r.game === 'trivia').length
@@ -71,15 +82,16 @@ const festivals = [...new Set(rows.map((r) => r.festival_id).filter((f): f is st
 const out = `-- GENERAT de scripts/gen-questions-seed.ts (npm run seed:questions). Nu edita de mână.
 -- ${festivals.map((f) => `${f}: ${count(f)}`).join(', ')}, generale: ${count(null)}${games.map((g) => `, ${g}: ${countGame(g)}`).join('')}.
 
-insert into public.questions (id, festival_id, text, options, correct, artist_id, game) values
+insert into public.questions (id, festival_id, text, options, correct, artist_id, game, image) values
 ${rows
   .map(
     (r) =>
-      `  (${q(r.id)}, ${r.festival_id ? q(r.festival_id) : 'null'}, ${q(r.text)}, ${arr(r.options)}, ${r.correct}, ${r.artist_id ? q(r.artist_id) : 'null'}, ${q(r.game)})`,
+      `  (${q(r.id)}, ${r.festival_id ? q(r.festival_id) : 'null'}, ${q(r.text)}, ${arr(r.options)}, ${r.correct}, ${r.artist_id ? q(r.artist_id) : 'null'}, ${q(r.game)}, ${r.image ? q(r.image) : 'null'})`,
   )
   .join(',\n')}
 on conflict (id) do update set festival_id = excluded.festival_id, text = excluded.text,
-  options = excluded.options, correct = excluded.correct, artist_id = excluded.artist_id, game = excluded.game;
+  options = excluded.options, correct = excluded.correct, artist_id = excluded.artist_id, game = excluded.game,
+  image = excluded.image;
 `
 
 mkdirSync(join(root, 'supabase/seeds'), { recursive: true })

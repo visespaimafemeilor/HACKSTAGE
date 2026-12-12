@@ -34,6 +34,14 @@ export const BATTLE_GAMES: readonly BattleGameInfo[] = [
     prompt: 'Ce piesă e asta?',
     emoji: '🎵',
   },
+  {
+    id: 'face',
+    label: 'Poze',
+    name: 'Ghicește artistul',
+    description: 'Vezi o porțiune din fața unui artist din line-up și alegi cine e.',
+    prompt: 'Cine e artistul din poză?',
+    emoji: '📸',
+  },
 ]
 
 export const DEFAULT_GAME: BattleGame = 'trivia'

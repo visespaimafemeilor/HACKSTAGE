@@ -1,15 +1,17 @@
 /**
  * npm run validate:data
  * Verifică datele din src/data/festivals/<id>/: schemele zod, id-uri unice, poligoane în interiorul imaginii,
- * anchor în propriul poligon, POI-uri în imagine, întrebări cu artist_id existent.
+ * anchor în propriul poligon, POI-uri în imagine, întrebări cu artist_id existent, întrebările cu poze
+ * (face-questions.json: răspunsul e artistul din lineup, poza e public/artist-faces/<festival>/<id>.webp, sub 40 KB).
  */
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
   ArtistSchema, FestivalSchema, LineupSchema, MapInfoSchema, PoiSchema, QuestionSchema, QueueSchema,
 } from '../src/data/schemas';
 import { pointInPolygon } from '../src/lib/geo';
+import { checkFaceQuestions } from '../src/data/faceQuestions';
 
 const root = join(process.cwd(), 'src/data/festivals');
 let errors = 0;
@@ -87,6 +89,18 @@ for (const fest of readdirSync(root)) {
       for (let d = 1; d <= days.size; d++) if (!days.has(d)) fail('lineup.json', `lipsește ziua ${d}`);
       for (const d of days) if (!lu.expected_attendance.some((a) => a.day === d)) fail('lineup.json', `fără expected_attendance pentru ziua ${d}`);
       console.log(`  lineup: ${lu.lineup.length} concerte în ${days.size} zile, ${lu.stages.length} scene`);
+
+      if (existsSync(join(dir, 'face-questions.json'))) {
+        const fq = parse(z.array(QuestionSchema), read(dir, 'face-questions.json'), 'face-questions.json') ?? [];
+        for (const e of checkFaceQuestions(fest, fq, artists, lu)) fail('face-questions.json', e);
+        // placeholderele pentru mock (pozele reale stau în bucket-ul artist-faces, vezi supabase/README.md)
+        for (const q of fq) {
+          const file = join(process.cwd(), 'public/artist-faces', q.image ?? '');
+          if (!existsSync(file)) console.warn(`  ! ${q.id}: lipsește public/artist-faces/${q.image} (mock-ul arată poza goală)`);
+          else if (statSync(file).size > 40 * 1024) fail(`face ${q.id}`, `poza are peste 40 KB`);
+        }
+        console.log(`  face-questions: ${fq.length}`);
+      }
     }
   }
   console.log(`  queues: ${queues.length}, pois: ${pois.length} (${pois.filter((p) => p.pos).length} cu poziție), artists: ${artists.length}`);
