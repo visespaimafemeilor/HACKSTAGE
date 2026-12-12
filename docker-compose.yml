@@ -1,0 +1,9 @@
+# docker compose up --build   -> http://localhost:8080
+services:
+  web:
+    build:
+      context: .
+      args:
+        VITE_USE_MOCKS: "true"
+    ports:
+      - "8080:80"

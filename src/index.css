@@ -1,25 +1,62 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
 
-html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+@theme {
+  --color-bg: #0f0a1e;
+  --color-surface: #1b1433;
+  --color-surface-2: #261d45;
+  --color-line: #3a2f63;
+  --color-muted: #a59cc7;
+  --color-accent: #ff4f8b;
+  --color-accent-2: #ffb347;
+  --color-ok: #3ddc97;
+  --color-danger: #ff6b6b;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
-  background: #F6EFE4;
-  color: #1A1023;
-  font-family: system-ui, -apple-system, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+  margin: 0;
+  background: var(--color-bg);
+  color: #fff;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
-input, select, textarea { font-size: 16px; } /* fără zoom automat în Safari */
 
-.app-screen { height: 100vh; height: 100dvh; position: relative; overflow: hidden; }
-.safe-top { padding-top: env(safe-area-inset-top); }
-.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
-.safe-x { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+/* Safari face zoom pe inputuri sub 16px */
+input,
+textarea,
+select {
+  font-size: 16px;
+}
 
-.leaflet-container { touch-action: none; background: #F6EFE4; font: inherit; }
+.app-height {
+  min-height: 100dvh;
+}
+
+.safe-top {
+  padding-top: max(env(safe-area-inset-top), 16px);
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 12px);
+}
+
+/* ── Hartă (features/map) ─────────────────────────────────────────── */
+/* Harta ocupă tot ecranul de deasupra barei de jos din AppShell (min-h-14 + safe-bottom + border). */
+.map-screen {
+  position: fixed;
+  inset: 0 0 calc(57px + max(env(safe-area-inset-bottom), 12px)) 0;
+  overflow: hidden;
+}
+.leaflet-container { touch-action: none; background: var(--color-bg); font: inherit; }
 .qu-passthrough { pointer-events: none !important; }
-
 .qu-badge {
   transform: translate(-50%, calc(-100% - 3px));
   white-space: nowrap; font-size: 11px; font-weight: 700; line-height: 1;
@@ -37,10 +74,10 @@ input, select, textarea { font-size: 16px; } /* fără zoom automat în Safari *
   font-size: 13px; font-weight: 800; color: #fff; border: 2px solid rgba(255,255,255,.9);
   box-shadow: 0 1px 4px rgba(0,0,0,.4);
 }
-.qu-team.mine { width: 36px; height: 36px; border: 3px solid #fff; outline: 3px solid #1A1023; animation: qu-pulse 1.6s infinite; }
+.qu-team.mine { width: 36px; height: 36px; border: 3px solid #fff; outline: 3px solid var(--color-bg); animation: qu-pulse 1.6s infinite; }
 .qu-me {
   transform: translate(-50%, -50%);
   width: 18px; height: 18px; border-radius: 999px; background: #2563eb; border: 3px solid #fff;
   box-shadow: 0 0 0 6px rgba(37,99,235,.25), 0 1px 4px rgba(0,0,0,.4);
 }
-@keyframes qu-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(26,16,35,.45); } 50% { box-shadow: 0 0 0 8px rgba(26,16,35,0); } }
+@keyframes qu-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,255,255,.5); } 50% { box-shadow: 0 0 0 8px rgba(255,255,255,0); } }

@@ -7,6 +7,8 @@ const MESSAGES: Record<string, string> = {
   ALREADY_IN_TEAM: 'Ești deja într-o echipă.',
   BAD_INPUT: 'Ceva n-a mers. Încearcă din nou.',
   FORBIDDEN: 'Acțiune nepermisă.',
+  UNAUTHENTICATED: 'Sesiunea a expirat. Scanează din nou biletul.',
+  NOT_IMPLEMENTED: 'Funcția nu e gata încă.',
 };
 
 export function errorText(e: unknown): string {

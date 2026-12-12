@@ -77,9 +77,9 @@ export default function MapEditor() {
     setMsg('Copiat! Lipește în queues.json / pois.json, apoi rulează npm run validate:data.');
   };
 
-  const field = 'w-full rounded border border-gray-300 px-2 py-1';
+  const field = 'w-full rounded border border-line bg-bg px-2 py-1 text-white';
   return (
-    <div className="flex h-screen">
+    <div className="fixed inset-0 z-[2000] flex bg-bg text-white">
       <div className="relative flex-1" style={{ cursor: 'crosshair' }}>
         <FestivalMap map={mapInfo} onTap={onTap} onMove={setCursor}>
           {showExisting && queues.map((x) => (
@@ -104,12 +104,12 @@ export default function MapEditor() {
         </div>
       </div>
 
-      <aside className="w-80 space-y-3 overflow-y-auto border-l bg-white p-3 text-sm">
+      <aside className="w-80 space-y-3 overflow-y-auto border-l border-line bg-surface p-3 text-sm">
         <h1 className="text-base font-bold">Map editor (dev)</h1>
         <div className="flex gap-2">
           {(['queue', 'poi'] as Mode[]).map((m) => (
             <button key={m} onClick={() => { setMode(m); reset(); }}
-              className={`flex-1 rounded px-2 py-2 font-semibold ${mode === m ? 'bg-brand-purple text-white' : 'bg-gray-100'}`}>
+              className={`flex-1 rounded px-2 py-2 font-semibold ${mode === m ? 'bg-accent text-white' : 'bg-surface-2'}`}>
               {m === 'queue' ? 'Coadă' : 'POI'}
             </button>
           ))}
@@ -120,7 +120,7 @@ export default function MapEditor() {
 
         {mode === 'queue' ? (
           <>
-            <p className="rounded bg-gray-50 p-2 text-xs">
+            <p className="rounded bg-surface-2 p-2 text-xs">
               {phase === 'vertices' && `1) Click pentru vârfuri (${verts.length}). Enter închide, Backspace șterge ultimul.`}
               {phase === 'anchor' && '2) Click în interiorul poligonului pentru anchor.'}
               {phase === 'form' && '3) Completează câmpurile și copiază JSON-ul.'}
@@ -139,7 +139,7 @@ export default function MapEditor() {
           </>
         ) : (
           <>
-            <p className="rounded bg-gray-50 p-2 text-xs">Click pe hartă pentru poziție, apoi completează câmpurile.</p>
+            <p className="rounded bg-surface-2 p-2 text-xs">Click pe hartă pentru poziție, apoi completează câmpurile.</p>
             <input className={field} placeholder="id (slug)" value={p.id} onChange={(e) => setP({ ...p, id: e.target.value })} />
             <input className={field} placeholder="code (A, B, 12… sau gol)" value={p.code} onChange={(e) => setP({ ...p, code: e.target.value })} />
             <input className={field} placeholder="name" value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} />
@@ -150,10 +150,10 @@ export default function MapEditor() {
         )}
 
         <div className="flex gap-2">
-          <button className="flex-1 rounded bg-brand-pink px-2 py-2 font-semibold text-white disabled:opacity-40" disabled={!json} onClick={copy}>Copiază JSON</button>
-          <button className="rounded bg-gray-100 px-3 py-2" onClick={reset}>Reset</button>
+          <button className="flex-1 rounded bg-accent px-2 py-2 font-semibold text-white disabled:opacity-40" disabled={!json} onClick={copy}>Copiază JSON</button>
+          <button className="rounded bg-surface-2 px-3 py-2" onClick={reset}>Reset</button>
         </div>
-        {msg && <p className="text-xs text-brand-purple">{msg}</p>}
+        {msg && <p className="text-xs text-accent-2">{msg}</p>}
         {json && <pre className="whitespace-pre-wrap break-all rounded bg-gray-900 p-2 text-[11px] text-green-300">{json}</pre>}
       </aside>
     </div>

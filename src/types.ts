@@ -1,73 +1,111 @@
-/**
- * Contracte partajate. Nu exista src/types.ts pe branch, așa că fișierul e creat minimal.
- * Tipurile marcate „PROPUS: de aprobat" nu apar explicit în plan; restul sunt luate din plan (§4, §5).
- */
-export type {
-  AgeGroup, Artist, Festival, MapInfo, Poi, PoiCategory, Queue, QueueType,
-} from './data/schemas';
-import type { AgeGroup } from './data/schemas';
+// Contract 1/4: tipurile comune (PA-02). Orice schimbare se discută cu toată echipa.
 
-/** Plan §5, response claim-ticket. */
+export type AgeGroup = '14_15' | '16_17' | '18_plus'
+export type FestivalId = 'beach-please' | 'nibiru'
+
+export interface Festival {
+  id: FestivalId
+  name: string
+  /** ISO date (YYYY-MM-DD); grupa de vârstă se calculează la această dată */
+  starts_on: string
+}
+
+/** Răspunsul claim-ticket. age_group vine doar de la server, nu se poate modifica. */
 export interface Profile {
-  id: string;
-  display_name: string;
-  age_group: AgeGroup;
-  festival_id: string;
-  artists: string[]; // nume de artiști, ca în exemplul din plan
-  is_ghost: boolean;
+  id: string
+  display_name: string
+  age_group: AgeGroup
+  festival_id: FestivalId
+  artists: string[]
+  is_ghost: boolean
 }
 
-/** Plan §4. */
-export interface TeamMember { user_id: string; display_name: string }
+/** Singurele câmpuri pe care utilizatorul le poate schimba (grant update pe profiles). */
+export type ProfilePatch = Partial<Pick<Profile, 'display_name' | 'artists' | 'is_ghost'>>
 
-/** Plan §4: forma exactă trimisă de match-queue. */
+export interface ClaimTicketRequest {
+  ticket: string
+  displayName: string
+  artists: string[]
+}
+
+export interface TeamMember {
+  user_id: string
+  display_name: string
+}
+
 export interface Team {
-  id: string;
-  name: string;
-  color: string;
-  queue_id: string;
-  age_group: AgeGroup;
-  score: number;
-  icebreaker: string | null;
-  members: TeamMember[];
-  common_artists: string[];
+  id: string
+  name: string
+  color: string
+  queue_id: string
+  age_group: AgeGroup
+  score: number
+  icebreaker: string | null
+  members: TeamMember[]
+  common_artists: string[]
 }
 
-/** Plan §5: join-queue request (camelCase, exact ca în plan). x, y în pixelii imaginii hărții. */
-export interface JoinQueueRequest { queueId: string; x: number; y: number }
-export interface OkResponse { ok: true }
-
-// PROPUS: de aprobat — forma unui rând din queue_density (planul spune doar „număr pe coadă").
-export type DensityLevel = 'low' | 'medium' | 'high' | 'packed';
 export interface QueueDensity {
-  queue_id: string;
-  count: number;
-  level: DensityLevel; // după count / capacity
-  wait_min: number; // count / service_rate_per_min, rotunjit
+  queue_id: string
+  count: number
 }
 
-// PROPUS: de aprobat — forma unui rând din team_markers (planul spune doar „centrul fiecărei echipe").
 export interface TeamMarker {
-  team_id: string;
-  name: string;
-  color: string;
-  queue_id: string;
-  x: number; // centrul echipei (membri non-ghost), pixeli
-  y: number;
-  size: number; // membri vizibili
+  team_id: string
+  name: string
+  color: string
+  x: number
+  y: number
+  size: number
 }
 
-/** Plan §5: codurile de eroare din contracte. */
-export type ErrorCode =
-  | 'INVALID_TICKET' | 'TICKET_USED' | 'BAD_INPUT'
-  | 'NOT_IN_POLYGON' | 'WRONG_FESTIVAL'
-  | 'NOT_IN_QUEUE' | 'ALREADY_IN_TEAM'
-  | 'FORBIDDEN';
+export type BattleStatus = 'pending' | 'active' | 'finished' | 'declined'
 
-// PROPUS: de aprobat — eroarea aruncată de api, echivalentul lui 400 {"error": {"code", "message"}}.
+export interface Battle {
+  id: string
+  team_a: string
+  team_b: string
+  status: BattleStatus
+  current_q: number
+  total_q: number
+  q_ends_at: string | null
+  score_a: number
+  score_b: number
+  winner: string | null
+  last_reveal: { idx: number; correct: number } | null
+}
+
+/** Întrebarea curentă, fără câmpul correct. */
+export interface BattleQuestion {
+  idx: number
+  text: string
+  options: string[]
+  ends_at: string
+}
+
+export type ApiErrorCode =
+  | 'INVALID_TICKET'
+  | 'TICKET_USED'
+  | 'BAD_INPUT'
+  | 'NOT_IN_POLYGON'
+  | 'WRONG_FESTIVAL'
+  | 'NOT_IN_QUEUE'
+  | 'ALREADY_IN_TEAM'
+  | 'FORBIDDEN'
+  | 'UNAUTHENTICATED'
+  | 'NOT_IMPLEMENTED'
+
 export class ApiError extends Error {
-  constructor(public code: ErrorCode, message: string) {
-    super(message);
-    this.name = 'ApiError';
+  readonly code: ApiErrorCode
+  constructor(code: ApiErrorCode, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.code = code
   }
 }
+
+export const ARTISTS_MIN = 3
+export const ARTISTS_MAX = 10
+export const DISPLAY_NAME_MIN = 2
+export const DISPLAY_NAME_MAX = 20

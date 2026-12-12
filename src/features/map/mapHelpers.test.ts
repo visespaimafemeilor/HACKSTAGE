@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Queue } from '../../data/schemas';
-import type { QueueDensity, TeamMarker } from '../../types';
+import type { TeamMarker } from '../../types';
+import type { DensityView } from './density';
 import { spreadTeamMarkers } from './teamSpread';
 import { suggestAlternative } from './suggest';
 
@@ -8,10 +9,14 @@ const sq = (id: string, type: Queue['type'], x: number): Queue => ({
   id, name: id, type, polygon: [[x, 0], [x + 10, 0], [x + 10, 10], [x, 10]], anchor: [x + 5, 5], capacity: 20, service_rate_per_min: 1,
 });
 const queues = [sq('a', 'food', 0), sq('b', 'food', 100), sq('c', 'toilet', 200)];
-const dens = (id: string, wait: number, level: QueueDensity['level']): [string, QueueDensity] => [id, { queue_id: id, count: wait, level, wait_min: wait }];
+const dens = (id: string, wait: number, level: DensityView['level']): [string, DensityView] => [id, { queue_id: id, count: wait, level, wait_min: wait }];
 
 describe('spreadTeamMarkers', () => {
-  const m = (team_id: string, queue_id: string): TeamMarker => ({ team_id, name: team_id, color: '#000', queue_id, x: 1, y: 2, size: 3 });
+  // centrul echipei e în coada dată (x în interiorul poligonului ei)
+  const m = (team_id: string, queue_id: string): TeamMarker => {
+    const q = queues.find((qq) => qq.id === queue_id)!;
+    return { team_id, name: team_id, color: '#000', x: q.polygon[0][0] + 1, y: 2, size: 3 };
+  };
   it('o echipă singură rămâne în centrul ei', () => {
     expect(spreadTeamMarkers([m('t1', 'a')], queues).get('t1')).toEqual([1, 2]);
   });

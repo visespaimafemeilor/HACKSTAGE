@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import 'leaflet/dist/leaflet.css';
 import { CRS, type LatLngBoundsExpression, latLngBounds } from 'leaflet';
 import { ImageOverlay, MapContainer, useMap, useMapEvents } from 'react-leaflet';
 import type { LeafletMouseEvent, Map as LeafletMap } from 'leaflet';

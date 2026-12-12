@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { queues, artists } from '../../data/festivals/nibiru';
-import { pointInPolygon } from '../../lib/geo';
+import { queues, artists } from '../../../data/festivals/nibiru';
+import { pointInPolygon } from '../../../lib/geo';
 import { commonArtists, densityFor, generateWorld, jaccard } from './world';
 
 const names = artists.map((a) => a.name);

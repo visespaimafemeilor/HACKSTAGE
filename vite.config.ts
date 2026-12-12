@@ -1,31 +1,27 @@
-/// <reference types="vitest" />
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import { VitePWA } from 'vite-plugin-pwa';
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { defineConfig } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   plugins: [
     react(),
+    tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/apple-touch-icon.png'],
+      includeAssets: ['favicon.svg'],
       manifest: {
         name: 'QueueUp',
         short_name: 'QueueUp',
-        description: 'Cozile de la festival, în stil Waze',
-        theme_color: '#7B1F7E',
-        background_color: '#F6EFE4',
+        description: 'Fă-ți echipă la coadă la festival.',
+        theme_color: '#0f0a1e',
+        background_color: '#0f0a1e',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
-        icons: [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-        ],
+        icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,webp,png,svg}'] },
     }),
   ],
-  test: { include: ['src/**/*.test.ts'], environment: 'node' },
-});
+  server: { host: true },
+})

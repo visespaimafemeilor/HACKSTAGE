@@ -1,10 +1,10 @@
 import type { Queue } from '../../data/schemas';
-import type { QueueDensity } from '../../types';
+import type { DensityView } from './density';
 
 export type Suggestion = { queue: Queue; wait_min: number; saves_min: number };
 
 /** Bonus Waze: pentru o coadă high/packed, cea de același tip cu timpul cel mai mic, dacă economisești mult. */
-export function suggestAlternative(queueId: string, queues: Queue[], density: Map<string, QueueDensity>): Suggestion | null {
+export function suggestAlternative(queueId: string, queues: Queue[], density: Map<string, DensityView>): Suggestion | null {
   const q = queues.find((x) => x.id === queueId);
   const d = density.get(queueId);
   if (!q || !d || (d.level !== 'high' && d.level !== 'packed')) return null;

@@ -1,14 +1,37 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
-import 'leaflet/dist/leaflet.css';
-import './index.css';
-import App from './App';
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AppShell } from './components/AppShell'
+import { battleRoutes } from './features/battle/routes'
+import { mapRoutes } from './features/map/routes'
+import { teamRoutes } from './features/team/routes'
+import { OnboardingRoute, RequireProfile } from './features/user/guards'
+import { userRoutes } from './features/user/routes'
+import { SessionProvider } from './features/user/session'
+import './index.css'
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
-  </React.StrictMode>,
-);
+const appRoutes = [...mapRoutes, ...teamRoutes, ...battleRoutes, ...userRoutes]
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <SessionProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/onboarding" element={<OnboardingRoute />} />
+          <Route
+            element={
+              <RequireProfile>
+                <AppShell />
+              </RequireProfile>
+            }
+          >
+            {appRoutes.map((r) => (
+              <Route key={r.path} path={r.path} element={r.element} />
+            ))}
+          </Route>
+          <Route path="*" element={<Navigate to="/me" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </SessionProvider>
+  </StrictMode>,
+)

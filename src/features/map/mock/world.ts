@@ -2,11 +2,11 @@
  * Lumea mock, deterministă: aceeași sămânță → aceiași boți și aceleași echipe pe orice telefon.
  * Joacă rolul seed-ului din BE-07. Fără UI aici: doar funcții pure.
  */
-import type { AgeGroup, Queue } from '../../data/schemas';
-import { centroid, randomPointInPolygon } from '../../lib/geo';
-import type { PixelTuple } from '../../lib/mapCoords';
-import { hashString, mulberry32 } from '../../lib/rng';
-import type { DensityLevel, QueueDensity } from '../../types';
+import type { Queue } from '../../../data/schemas';
+import { centroid, randomPointInPolygon } from '../../../lib/geo';
+import type { PixelTuple } from '../../../lib/mapCoords';
+import { hashString, mulberry32 } from '../../../lib/rng';
+import type { AgeGroup, QueueDensity } from '../../../types';
 
 export const WORLD_SEED = 42;
 export const DENSITY_TICK_MS = 10_000;
@@ -104,17 +104,10 @@ export function generateWorld(queues: Queue[], artistNames: string[], seed = WOR
   return { bots, teams };
 }
 
-export function levelFor(count: number, capacity: number): DensityLevel {
-  const r = count / capacity;
-  if (r < 0.35) return 'low';
-  if (r < 0.65) return 'medium';
-  if (r < 0.9) return 'high';
-  return 'packed';
-}
-
 /**
  * Densitatea = funcție pură de (coadă, tick = floor(now / 10 s)) + boții din coadă.
  * bază (per coadă) + boți + undă sin cu fază per coadă + zgomot cu seed → două telefoane văd aceleași numere.
+ * Contractul QueueDensity are doar {queue_id, count}; level și wait_min le derivă UI-ul (density.ts).
  */
 export function densityFor(q: Queue, botsInQueue: number, tick: number): QueueDensity {
   const h = hashString(q.id);
@@ -124,7 +117,7 @@ export function densityFor(q: Queue, botsInQueue: number, tick: number): QueueDe
   const wave = 0.3 * Math.sin((2 * Math.PI * tick) / period + phase);
   const noise = (mulberry32(h ^ Math.imul(tick, 2654435761))() * 2 - 1) * 0.08;
   const count = Math.max(0, Math.round(q.capacity * (baseLoad + wave + noise) + botsInQueue * 2));
-  return { queue_id: q.id, count, level: levelFor(count, q.capacity), wait_min: Math.round(count / q.service_rate_per_min) };
+  return { queue_id: q.id, count };
 }
 
 export function jaccard(a: string[], b: string[]): number {
