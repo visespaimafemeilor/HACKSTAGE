@@ -4,6 +4,9 @@ import { ThemeToggle } from '../../../components/ThemeProvider'
 import { ArtistPicker } from '../ArtistPicker'
 import { Button, ErrorText } from '../../../components/ui'
 import demoTickets from '../data/demo-tickets.json'
+
+// Online (secret real pe server) biletele demo n-ar trece: le ascundem cu VITE_DEMO_TICKETS=false.
+const showDemo = import.meta.env.VITE_DEMO_TICKETS !== 'false'
 import festivals from '../data/festivals.json'
 import { useSession } from '../session'
 import { parseTicket, type ParsedTicket } from '../ticket'
@@ -224,9 +227,11 @@ function TicketStep({ onTicket, error }: { onTicket: (t: ParsedTicket) => void; 
             <Button variant="secondary" onClick={() => setMode('paste')}>
               Lipește codul
             </Button>
-            <Button variant="secondary" onClick={() => setMode('demo')}>
-              Bilet demo
-            </Button>
+            {showDemo && (
+              <Button variant="secondary" onClick={() => setMode('demo')}>
+                Bilet demo
+              </Button>
+            )}
           </>
         )}
       </div>

@@ -65,6 +65,17 @@ const DEMO_PERSONAS: { label: string; f: FestivalId; bd: string; tid: string }[]
 ];
 
 /**
+ * Bilete pentru echipa QueueUp, ca să testăm aplicația online de pe telefoane: toate la Nibiru și toate 18+,
+ * deci în aceeași grupă (doar așa puteți ajunge în aceeași echipă și vă vedeți pe hartă).
+ * Fiecare om ia alt bilet: același bilet pe alt telefon mută contul pe telefonul nou.
+ */
+const TEAM_TICKETS: { label: string; bd: string; tid: string }[] = [1, 2, 3, 4, 5, 6].map((i) => ({
+  label: `Echipa QueueUp ${i} · 18+ · Nibiru`,
+  bd: `2004-0${i}-1${i}`,
+  tid: `NB-ECH${i}`,
+}));
+
+/**
  * Ce bilete facem pentru fiecare festival. Vârsta e cea de la data de start a festivalului.
  * Cazurile „la limită” verifică faptul că serverul calculează vârsta pe zile, nu doar pe ani.
  */
@@ -183,6 +194,13 @@ async function main() {
       records.push(await saveTicket(dir, fest, p.tid, `Demo: ${p.label}`, p.bd, ageOn(p.bd, fest.startsOn), ticket, "OK"));
     }
 
+    if (fest.id === "nibiru") {
+      for (const t of TEAM_TICKETS) {
+        const ticket = encodeTicket({ f: fest.id, bd: t.bd, tid: t.tid }, secret);
+        records.push(await saveTicket(dir, fest, t.tid, t.label, t.bd, ageOn(t.bd, fest.startsOn), ticket, "OK"));
+      }
+    }
+
     let n = 0;
     for (const spec of TICKET_SPECS) {
       n++;
@@ -213,15 +231,23 @@ async function main() {
   await writeFile(path.join(OUT_DIR, "tickets.json"), JSON.stringify(records, null, 2) + "\n");
   await writeFile(path.join(OUT_DIR, "index.html"), await renderHtml(records));
 
-  // Biletele pentru butonul „Bilet demo” din onboarding (citite de Onboarding.tsx).
-  const demo = DEMO_PERSONAS.map((p) => ({ label: p.label, ticket: encodeTicket({ f: p.f, bd: p.bd, tid: p.tid }, secret) }));
-  await writeFile(DEMO_TICKETS_FILE, JSON.stringify(demo, null, 2) + "\n");
+  // Biletele pentru butonul „Bilet demo” din onboarding (citite de Onboarding.tsx). Doar cu secretul de
+  // dezvoltare: mock-ul le verifică în browser cu el, iar un secret real nu are ce căuta în bundle.
+  const writeDemo = secret === DEV_TICKET_SECRET;
+  if (writeDemo) {
+    const demo = DEMO_PERSONAS.map((p) => ({ label: p.label, ticket: encodeTicket({ f: p.f, bd: p.bd, tid: p.tid }, secret) }));
+    await writeFile(DEMO_TICKETS_FILE, JSON.stringify(demo, null, 2) + "\n");
+  }
 
   console.table(
     records.map((r) => ({ bilet: r.tid, festival: r.festival, "data nașterii": r.birthDate, vârstă: r.ageAtFestival, grupă: r.expectedGroup, rezultat: r.expectedResult, descriere: r.label })),
   );
   console.log(`\n${records.length} bilete în ${path.relative(process.cwd(), OUT_DIR)}${path.sep}`);
-  console.log(`Biletele pentru „Bilet demo” au fost scrise în ${path.relative(process.cwd(), DEMO_TICKETS_FILE)}.`);
+  console.log(
+    writeDemo
+      ? `Biletele pentru „Bilet demo” au fost scrise în ${path.relative(process.cwd(), DEMO_TICKETS_FILE)}.`
+      : `Secret real: ${path.relative(process.cwd(), DEMO_TICKETS_FILE)} a rămas neschimbat (e pentru mock).`,
+  );
   console.log(`Deschide ${path.join("tickets", "index.html")} în browser și scanează QR-urile cu telefonul.`);
 }
 
