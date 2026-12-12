@@ -3,7 +3,10 @@
  * (point-in-polygon, filtre de vârstă, ghost, match_user). Latență simulată 150–400 ms.
  * questions.json se importă DOAR aici (pentru battle-uri, RT-01), niciodată în UI.
  */
+import { z } from 'zod';
 import { artists, festival, queues } from '../data/festivals/nibiru';
+import questionsJson from '../data/festivals/nibiru/questions.json';
+import { QuestionSchema } from '../data/schemas';
 import type { AgeGroup } from '../data/schemas';
 import { pointInPolygon } from '../lib/geo';
 import type { PixelTuple } from '../lib/mapCoords';
@@ -128,6 +131,9 @@ export const mockApi: Api = {
     return toTeam(team);
   }),
 };
+
+/** Banca de întrebări (cu răspunsul corect) — doar pentru mock-ul de battle (RT-01). Nu se expune UI-ului. */
+export const questionBank = z.array(QuestionSchema).parse(questionsJson);
 
 /** Doar pentru teste / debugging. */
 export const __mockWorld = world;
