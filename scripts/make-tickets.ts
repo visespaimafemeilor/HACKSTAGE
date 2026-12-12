@@ -69,11 +69,17 @@ const DEMO_PERSONAS: { label: string; f: FestivalId; bd: string; tid: string }[]
  * deci în aceeași grupă (doar așa puteți ajunge în aceeași echipă și vă vedeți pe hartă).
  * Fiecare om ia alt bilet: același bilet pe alt telefon mută contul pe telefonul nou.
  */
-const TEAM_TICKETS: { label: string; bd: string; tid: string }[] = [1, 2, 3, 4, 5, 6].map((i) => ({
-  label: `Echipa QueueUp ${i} · 18+ · Nibiru`,
-  bd: `2004-0${i}-1${i}`,
-  tid: `NB-ECH${i}`,
-}));
+const TEAM_TICKET_COUNT = 20;
+const TEAM_TICKETS: { label: string; bd: string; tid: string }[] = Array.from(
+  { length: TEAM_TICKET_COUNT },
+  (_, k) => {
+    const i = k + 1;
+    // ECH1–6 rămân identice cu cele generate înainte (2004-0i-1i); toate au 18+ la Nibiru.
+    const month = String(((i - 1) % 12) + 1).padStart(2, "0");
+    const day = String(10 + (((i - 1) % 18) + 1));
+    return { label: `Echipa QueueUp ${i} · 18+ · Nibiru`, bd: `2004-${month}-${day}`, tid: `NB-ECH${i}` };
+  },
+);
 
 /**
  * Ce bilete facem pentru fiecare festival. Vârsta e cea de la data de start a festivalului.
