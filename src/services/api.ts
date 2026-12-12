@@ -12,6 +12,7 @@ import type {
   Team,
   TeamInvite,
   TeamMarker,
+  PlayerMarker,
 } from '../types'
 import { mockApi } from './api.mock'
 import { supabaseApi } from './api.supabase'
@@ -32,6 +33,8 @@ export interface Api {
   joinQueue(queueId: string, x: number, y: number): Promise<{ ok: true }>
   getQueueDensity(): Promise<QueueDensity[]>
   getTeamMarkers(): Promise<TeamMarker[]>
+  /** Jucătorii fără echipă din grupa ta, la coada în care stau (nu poziția exactă). Gol pentru 14–15. */
+  getPlayerMarkers(): Promise<PlayerMarker[]>
 
   // ── echipă (FE-07, BE-06) ───────────────────────────────────────────
   findTeam(): Promise<Team | null>
@@ -57,6 +60,8 @@ export interface Api {
 
   // ── battle (RT-01..06) ──────────────────────────────────────────────
   challenge(teamId: string): Promise<Battle>
+  /** 1 vs 1: oricine (și cu echipă) poate provoca un jucător din festivalul și grupa lui, altfel FORBIDDEN. */
+  challengePlayer(userId: string): Promise<Battle>
   respond(battleId: string, accept: boolean): Promise<Battle>
   getQuestion(battleId: string): Promise<BattleQuestion>
   submitAnswer(battleId: string, idx: number, choice: number): Promise<{ ok: true }>

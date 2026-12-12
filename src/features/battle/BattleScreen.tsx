@@ -1,85 +1,83 @@
 // Ecranul Battle (RT-03): lobby → provocare → 5 întrebări cu countdown → reveal → rezultat.
+// Două moduri: pe echipe (echipă contra echipă) și 1 vs 1 (jucătorii solo de pe hartă).
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, ErrorText } from '../../components/ui'
 import { api } from '../../services/api'
-import { load, save } from '../../services/mock-utils'
-import type { Team, TeamMarker } from '../../types'
+import type { PlayerMarker, Team, TeamMarker } from '../../types'
 import { useTeam } from '../team/useTeam'
+import { useSession } from '../user/session'
+import {
+  loadCurrentBattle,
+  playerLabel,
+  saveCurrentBattle,
+  startSoloBattle,
+  type CurrentBattle,
+  type Opponent,
+} from './currentBattle'
 import { QUESTION_SECONDS, TOTAL_QUESTIONS } from './constants'
 import { useBattle } from './useBattle'
 
-/** battle-ul la care se uită ecranul, ca să-l regăsești dacă schimbi tabul */
-const CURRENT_KEY = 'qu.currentBattle'
-
-interface Opponent {
-  team_id: string
+/** Partea ta din scoreboard: echipa ta sau, la 1 vs 1, tu. */
+interface Side {
   name: string
   color: string
-  size: number
-}
-interface CurrentBattle {
-  battleId: string
-  opponent: Opponent
 }
 
 const LETTERS = ['A', 'B', 'C', 'D']
 
 export function BattleScreen() {
   const { team, loading } = useTeam()
-  const [current, setCurrent] = useState<CurrentBattle | null>(() => load<CurrentBattle | null>(CURRENT_KEY, null))
+  const { profile } = useSession()
+  const [current, setCurrent] = useState<CurrentBattle | null>(() => loadCurrentBattle())
 
   function open(c: CurrentBattle | null) {
-    if (c) save(CURRENT_KEY, c)
-    else localStorage.removeItem(CURRENT_KEY)
+    saveCurrentBattle(c)
     setCurrent(c)
   }
 
-  if (loading) return <p className="pt-10 text-center text-muted">Se încarcă…</p>
+  if (loading || !profile) return <p className="pt-10 text-center text-muted">Se încarcă…</p>
 
-  if (!team) {
-    return (
-      <div className="flex flex-col items-center gap-3 pt-8 text-center">
-        <div className="grid h-20 w-20 place-items-center rounded-full bg-surface-2 text-4xl" aria-hidden>
-          ⚡
-        </div>
-        <h1 className="text-2xl font-bold">Battle-urile se joacă pe echipe</h1>
-        <p className="text-muted">Intră într-o echipă și apoi provoacă alte echipe din coadă la trivia.</p>
-        <Link to="/team" className="mt-2 w-full rounded-2xl bg-accent px-5 py-3 font-semibold">
-          Găsește echipă
-        </Link>
-      </div>
-    )
+  // un battle pe echipe pornit înainte să ieși din echipă nu mai are cu cine continua
+  if (current && current.opponent.mode === 'team' && !team) {
+    saveCurrentBattle(null)
+    return <Lobby team={null} minor={profile.age_group === '14_15'} onStarted={open} />
   }
 
-  return current ? (
-    <BattleRun key={current.battleId} team={team} current={current} onClose={() => open(null)} />
-  ) : (
-    <Lobby team={team} onStarted={open} />
-  )
+  if (current) {
+    const solo = current.opponent.mode === 'solo'
+    const mySideId = solo ? profile.id : team!.id
+    const me: Side = solo ? { name: 'Tu', color: '#ffffff' } : { name: team!.name, color: team!.color }
+    return <BattleRun key={current.battleId} me={me} mySideId={mySideId} current={current} onClose={() => open(null)} />
+  }
+
+  return <Lobby team={team} minor={profile.age_group === '14_15'} onStarted={open} />
 }
 
 // ── lobby ────────────────────────────────────────────────────────────────
 
-function Lobby({ team, onStarted }: { team: Team; onStarted: (c: CurrentBattle) => void }) {
-  const [teams, setTeams] = useState<TeamMarker[] | null>(null)
+type Mode = 'team' | 'solo'
+
+function Lobby({
+  team,
+  minor,
+  onStarted,
+}: {
+  team: Team | null
+  minor: boolean
+  onStarted: (c: CurrentBattle) => void
+}) {
+  // fără echipă se poate juca doar 1 vs 1
+  const [mode, setMode] = useState<Mode>(team ? 'team' : 'solo')
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    api
-      .getTeamMarkers()
-      .then((list) => setTeams(list.filter((t) => t.team_id !== team.id)))
-      .catch(() => setTeams([]))
-  }, [team.id])
-
-  async function challenge(t: TeamMarker) {
-    setBusy(t.team_id)
+  async function run(id: string, start: () => Promise<CurrentBattle>) {
+    setBusy(id)
     setError(null)
     try {
-      const battle = await api.challenge(t.team_id)
-      onStarted({ battleId: battle.id, opponent: { team_id: t.team_id, name: t.name, color: t.color, size: t.size } })
+      onStarted(await start())
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Nu am putut trimite provocarea.')
       setBusy(null)
@@ -91,11 +89,69 @@ function Lobby({ team, onStarted }: { team: Team; onStarted: (c: CurrentBattle) 
       <header>
         <h1 className="text-2xl font-bold">Battle</h1>
         <p className="text-muted">
-          Provoacă o echipă la {TOTAL_QUESTIONS} întrebări de trivia. Răspunsurile corecte și rapide aduc mai multe
-          puncte.
+          {TOTAL_QUESTIONS} întrebări de trivia. Răspunsurile corecte și rapide aduc mai multe puncte.
         </p>
       </header>
 
+      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface p-1" role="tablist">
+        {(['team', 'solo'] as Mode[]).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="tab"
+            aria-selected={mode === m}
+            onClick={() => {
+              setMode(m)
+              setError(null)
+            }}
+            className={`min-h-11 rounded-xl font-semibold ${mode === m ? 'bg-accent text-white' : 'text-muted'}`}
+          >
+            {m === 'team' ? 'Pe echipe' : '1 vs 1'}
+          </button>
+        ))}
+      </div>
+
+      <ErrorText>{error}</ErrorText>
+
+      {mode === 'team' ? (
+        team ? (
+          <TeamLobby team={team} busy={busy} onChallenge={(t) => run(t.team_id, () => challengeTeam(t))} />
+        ) : (
+          <div className="flex flex-col items-center gap-3 rounded-3xl bg-surface p-5 text-center">
+            <div className="text-4xl" aria-hidden>
+              ⚡
+            </div>
+            <h2 className="text-lg font-bold">Ai nevoie de o echipă</h2>
+            <p className="text-muted">Intră într-o echipă ca să provoci alte echipe, sau joacă 1 vs 1.</p>
+            <Link to="/team" className="w-full rounded-2xl bg-accent px-5 py-3 font-semibold">
+              Găsește echipă
+            </Link>
+          </div>
+        )
+      ) : (
+        <SoloLobby minor={minor} busy={busy} onChallenge={(p) => run(p.user_id, () => startSoloBattle(p))} />
+      )}
+    </div>
+  )
+}
+
+async function challengeTeam(t: TeamMarker): Promise<CurrentBattle> {
+  const battle = await api.challenge(t.team_id)
+  return { battleId: battle.id, opponent: { id: t.team_id, name: t.name, color: t.color, size: t.size, mode: 'team' } }
+}
+
+function TeamLobby({ team, busy, onChallenge }: { team: Team; busy: string | null; onChallenge: (t: TeamMarker) => void }) {
+  const [teams, setTeams] = useState<TeamMarker[] | null>(null)
+
+  useEffect(() => {
+    api
+      .getTeamMarkers()
+      .then((list) => setTeams(list.filter((t) => t.team_id !== team.id)))
+      .catch(() => setTeams([]))
+  }, [team.id])
+
+  return (
+    <>
       <section className="flex items-center gap-3 rounded-3xl bg-surface p-4">
         <span className="h-10 w-10 shrink-0 rounded-2xl" style={{ background: team.color }} aria-hidden />
         <div className="min-w-0 flex-1">
@@ -108,8 +164,6 @@ function Lobby({ team, onStarted }: { team: Team; onStarted: (c: CurrentBattle) 
         </div>
       </section>
 
-      <ErrorText>{error}</ErrorText>
-
       <section className="flex flex-col gap-2">
         <h2 className="font-semibold">Echipe din grupa ta</h2>
         {teams === null && <p className="text-muted">Se încarcă echipele…</p>}
@@ -121,7 +175,7 @@ function Lobby({ team, onStarted }: { team: Team; onStarted: (c: CurrentBattle) 
               <div className="truncate font-semibold">{t.name}</div>
               <div className="text-sm text-muted">{t.size} membri</div>
             </div>
-            <Button className="min-h-11 px-4 py-2" loading={busy === t.team_id} disabled={!!busy} onClick={() => challenge(t)}>
+            <Button className="min-h-11 px-4 py-2" loading={busy === t.team_id} disabled={!!busy} onClick={() => onChallenge(t)}>
               Provoacă
             </Button>
           </div>
@@ -131,13 +185,59 @@ function Lobby({ team, onStarted }: { team: Team; onStarted: (c: CurrentBattle) 
       <p className="text-center text-xs text-muted">
         Scorul unei runde e media membrilor, deci o echipă mică are aceleași șanse ca una mare.
       </p>
-    </div>
+    </>
+  )
+}
+
+function SoloLobby({ minor, busy, onChallenge }: { minor: boolean; busy: string | null; onChallenge: (p: PlayerMarker) => void }) {
+  const [players, setPlayers] = useState<PlayerMarker[] | null>(null)
+
+  useEffect(() => {
+    if (minor) return
+    api
+      .getPlayerMarkers()
+      .then(setPlayers)
+      .catch(() => setPlayers([]))
+  }, [minor])
+
+  if (minor) {
+    return <p className="rounded-3xl bg-surface p-5 text-center text-muted">1 vs 1 cu jucători din coadă e disponibil de la 16 ani.</p>
+  }
+
+  return (
+    <>
+      <section className="flex flex-col gap-2">
+        <h2 className="font-semibold">Jucători solo din grupa ta</h2>
+        {players === null && <p className="text-muted">Se încarcă jucătorii…</p>}
+        {players?.length === 0 && <p className="text-muted">Nu e încă niciun jucător solo de provocat.</p>}
+        {players?.map((p) => (
+          <div key={p.user_id} className="flex items-center gap-3 rounded-3xl bg-surface p-3 pl-4">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-[3px] border-accent bg-white text-xs font-bold text-bg" aria-hidden>
+              1
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-semibold">{playerLabel(p)}</div>
+              <div className="text-sm text-muted">
+                {p.common > 0 ? `${p.common} ${p.common === 1 ? 'artist comun' : 'artiști comuni'}` : 'niciun artist comun'}
+              </div>
+            </div>
+            <Button className="min-h-11 px-4 py-2" loading={busy === p.user_id} disabled={!!busy} onClick={() => onChallenge(p)}>
+              Provoacă
+            </Button>
+          </div>
+        ))}
+      </section>
+
+      <p className="text-center text-xs text-muted">
+        Jucătorii solo apar cu codul lor, nu cu numele. 1 vs 1 nu intră în scorul echipei.
+      </p>
+    </>
   )
 }
 
 // ── battle în desfășurare ────────────────────────────────────────────────
 
-function BattleRun({ team, current, onClose }: { team: Team; current: CurrentBattle; onClose: () => void }) {
+function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: string; current: CurrentBattle; onClose: () => void }) {
   const { battle, phase, secondsLeft, question, seen, choices, answer, error } = useBattle(current.battleId)
   const opp = current.opponent
 
@@ -154,26 +254,28 @@ function BattleRun({ team, current, onClose }: { team: Team; current: CurrentBat
     )
   }
 
-  const mineIsA = battle.team_a === team.id
+  const mineIsA = battle.team_a === mySideId
+  const solo = opp.mode === 'solo'
+  const oppTitle = solo ? opp.name : `echipa ${opp.name}`
   const myScore = mineIsA ? battle.score_a : battle.score_b
   const oppScore = mineIsA ? battle.score_b : battle.score_a
 
   return (
     <div className="flex flex-col gap-5">
-      <Scoreboard team={team} opp={opp} myScore={myScore} oppScore={oppScore} />
+      <Scoreboard me={me} opp={opp} myScore={myScore} oppScore={oppScore} />
 
       {phase === 'waiting' && (
         <Centered>
           <div className="h-12 w-12 animate-spin rounded-full border-4 border-line border-t-accent" aria-hidden />
           <h2 className="text-xl font-bold">Provocare trimisă</h2>
-          <p className="text-muted">Așteptăm ca echipa {opp.name} să accepte…</p>
+          <p className="text-muted">Așteptăm ca {oppTitle} să accepte…</p>
         </Centered>
       )}
 
       {phase === 'declined' && (
         <Centered>
-          <h2 className="text-xl font-bold">Echipa {opp.name} a refuzat provocarea</h2>
-          <p className="text-muted">Încearcă altă echipă.</p>
+          <h2 className="text-xl font-bold">{solo ? opp.name : `Echipa ${opp.name}`} a refuzat provocarea</h2>
+          <p className="text-muted">{solo ? 'Încearcă alt jucător.' : 'Încearcă altă echipă.'}</p>
           <Button className="w-full" onClick={onClose}>
             Înapoi în lobby
           </Button>
@@ -246,11 +348,11 @@ function BattleRun({ team, current, onClose }: { team: Team; current: CurrentBat
 
       {phase === 'result' && (
         <Result
-          team={team}
+          me={me}
           opp={opp}
           myScore={myScore}
           oppScore={oppScore}
-          won={battle.winner === team.id}
+          won={battle.winner === mySideId}
           tie={battle.winner === null}
           onClose={onClose}
         />
@@ -261,13 +363,13 @@ function BattleRun({ team, current, onClose }: { team: Team; current: CurrentBat
   )
 }
 
-function Scoreboard({ team, opp, myScore, oppScore }: { team: Team; opp: Opponent; myScore: number; oppScore: number }) {
+function Scoreboard({ me, opp, myScore, oppScore }: { me: Side; opp: Opponent; myScore: number; oppScore: number }) {
   return (
     <section className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-3xl bg-surface p-4">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: team.color }} aria-hidden />
-          <span className="truncate text-sm text-muted">{team.name}</span>
+          <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: me.color }} aria-hidden />
+          <span className="truncate text-sm text-muted">{me.name}</span>
         </div>
         <div className="text-3xl font-black tabular-nums">{myScore}</div>
       </div>
@@ -326,7 +428,7 @@ function Reveal({
 }
 
 function Result({
-  team,
+  me,
   opp,
   myScore,
   oppScore,
@@ -334,7 +436,7 @@ function Result({
   tie,
   onClose,
 }: {
-  team: Team
+  me: Side
   opp: Opponent
   myScore: number
   oppScore: number
@@ -347,13 +449,24 @@ function Result({
       <div className="text-6xl" aria-hidden>
         {tie ? '🤝' : won ? '🏆' : '💪'}
       </div>
-      <h2 className="text-3xl font-black">{tie ? 'Egalitate!' : won ? 'Ați câștigat!' : 'Ați pierdut'}</h2>
-      <p className="text-muted">
-        {tie ? `Același scor ca echipa ${opp.name}.` : won ? `Ați învins echipa ${opp.name}.` : `Echipa ${opp.name} a fost mai rapidă de data asta.`}
-      </p>
-      <p className="rounded-2xl bg-surface px-4 py-3">
-        <b>+{myScore}</b> puncte pentru {team.name}
-      </p>
+      {opp.mode === 'solo' ? (
+        <>
+          <h2 className="text-3xl font-black">{tie ? 'Egalitate!' : won ? 'Ai câștigat!' : 'Ai pierdut'}</h2>
+          <p className="text-muted">
+            {tie ? `Același scor ca ${opp.name}.` : won ? `L-ai învins pe ${opp.name}.` : `${opp.name} a fost mai rapid de data asta.`}
+          </p>
+        </>
+      ) : (
+        <>
+          <h2 className="text-3xl font-black">{tie ? 'Egalitate!' : won ? 'Ați câștigat!' : 'Ați pierdut'}</h2>
+          <p className="text-muted">
+            {tie ? `Același scor ca echipa ${opp.name}.` : won ? `Ați învins echipa ${opp.name}.` : `Echipa ${opp.name} a fost mai rapidă de data asta.`}
+          </p>
+          <p className="rounded-2xl bg-surface px-4 py-3">
+            <b>+{myScore}</b> puncte pentru {me.name}
+          </p>
+        </>
+      )}
       <p className="text-xs text-muted">
         Scor final: {myScore} – {oppScore}
       </p>
