@@ -41,6 +41,12 @@ export interface Api {
   getSession(): Promise<Profile | null>
   /** Verifică biletul (HMAC), calculează grupa, creează profilul. */
   claimTicket(req: ClaimTicketRequest): Promise<Profile>
+  /**
+   * Reintrare cu un bilet care are deja cont (alt telefon, browser șters, PWA reinstalată):
+   * verifică biletul și intri direct în profilul lui, fără întrebările de la onboarding.
+   * null = biletul n-are încă cont, deci urmează onboarding-ul.
+   */
+  resumeTicket(ticket: string): Promise<Profile | null>
   /** Doar display_name, artists, is_ghost. */
   updateProfile(patch: ProfilePatch): Promise<Profile>
   /** Poza de profil (opțională). Clientul o micșorează înainte (JPEG pătrat, max 256 px). */

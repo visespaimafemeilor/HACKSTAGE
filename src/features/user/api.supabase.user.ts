@@ -88,6 +88,21 @@ export const userSupabase: UserApi = {
     return data as Profile
   },
 
+  async resumeTicket(ticket) {
+    await ensureUser()
+    const { data, error } = await supabase().functions.invoke('claim-ticket', { body: { ticket, resume: true } })
+    if (error) {
+      if (error instanceof FunctionsHttpError) {
+        const body = (await error.context.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null
+        throw toApiError({ message: body?.error?.code, details: body?.error?.message })
+      }
+      throw toApiError(error)
+    }
+    // profilul complet (cu poza) îl citim ca la getSession
+    const found = (data as { profile_id?: string | null } | null)?.profile_id
+    return found ? await readProfile(found) : null
+  },
+
   async updateProfile(patch) {
     // aceleași reguli ca constrângerile din baza de date, dar cu un mesaj pe care îl înțelege omul
     const bad = aboutPatchError(patch)
