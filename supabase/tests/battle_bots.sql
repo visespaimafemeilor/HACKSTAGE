@@ -75,7 +75,7 @@ from public.battle_answers a join public.profiles p on p.id = a.user_id;
 
 \echo '--- același calcul a doua oară dă aceleași răspunsuri (determinist)'
 create temp table before as select user_id, idx, choice, points from public.battle_answers;
-select public.battle_bot_answers((select b from t), 0, now());  -- on conflict: nu schimbă nimic
+select public.battle_bot_answers((select b from t), 0, now(), now());  -- on conflict: nu schimbă nimic
 select count(*) as diferente from public.battle_answers a join before x using (user_id, idx) where a.points <> x.points or a.choice <> x.choice;
 
 \echo '--- clientul nu poate apela helper-ele boților'

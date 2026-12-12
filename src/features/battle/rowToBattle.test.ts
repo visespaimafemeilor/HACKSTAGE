@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { rowToBattle } from './api.supabase.battle'
 
 const base = {
-  id: 'b1', status: 'finished' as const, current_q: 4, total_q: 5, q_ends_at: null,
+  id: 'b1', status: 'finished' as const, current_q: 4, total_q: 5, q_seconds: 15, q_ends_at: null,
   score_a: 833, score_b: 0, last_reveal: { idx: 4, correct: 1 },
 }
 

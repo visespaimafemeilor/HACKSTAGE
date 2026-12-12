@@ -126,6 +126,8 @@ export interface Battle {
   status: BattleStatus
   current_q: number
   total_q: number
+  /** câte secunde are fiecare întrebare (ales de cine provoacă); lipsă = 15 */
+  q_seconds?: number
   q_ends_at: string | null
   score_a: number
   score_b: number
@@ -133,6 +135,12 @@ export interface Battle {
   last_reveal: { idx: number; correct: number } | null
   /** lipsă = 'team' (battle-urile vechi) */
   mode?: BattleMode
+}
+
+/** Ce alege cine provoacă: numărul de întrebări (3–10) și secundele pe întrebare (5–30). */
+export interface BattleSettings {
+  total: number
+  seconds: number
 }
 
 /** Cine e de partea cealaltă a unui battle: o echipă (nume, culoare, câți membri) sau un jucător (1 vs 1). */

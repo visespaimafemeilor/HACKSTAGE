@@ -4,9 +4,23 @@
 import { serverClockOffset } from '../../lib/supabase'
 import { api } from '../../services/api'
 import { load, save } from '../../services/mock-utils'
-import type { BattleMode, OpenBattle, PlayerMarker } from '../../types'
+import type { BattleMode, BattleSettings, OpenBattle, PlayerMarker } from '../../types'
+import { DEFAULT_SETTINGS, QUESTION_COUNT_OPTIONS, QUESTION_SECONDS_OPTIONS } from './constants'
 
 export const CURRENT_KEY = 'qu.currentBattle'
+const SETTINGS_KEY = 'qu.battleSettings'
+
+/** Ultimele setări alese pentru provocări (numărul de întrebări, secundele), ca să nu le alegi de fiecare dată. */
+export function loadBattleSettings(): BattleSettings {
+  const s = load<Partial<BattleSettings> | null>(SETTINGS_KEY, null)
+  const total = (QUESTION_COUNT_OPTIONS as readonly number[]).includes(s?.total ?? -1) ? s!.total! : DEFAULT_SETTINGS.total
+  const seconds = (QUESTION_SECONDS_OPTIONS as readonly number[]).includes(s?.seconds ?? -1) ? s!.seconds! : DEFAULT_SETTINGS.seconds
+  return { total, seconds }
+}
+
+export function saveBattleSettings(s: BattleSettings) {
+  save(SETTINGS_KEY, s)
+}
 
 /** Cine e de partea cealaltă: o echipă sau un jucător (1 vs 1). */
 export interface Opponent {
@@ -56,9 +70,9 @@ export function currentFromOpen(b: OpenBattle): CurrentBattle {
   }
 }
 
-/** 1 vs 1: trimite provocarea și o face battle-ul curent (ecranul Battle o deschide). */
-export async function startSoloBattle(p: PlayerMarker): Promise<CurrentBattle> {
-  const battle = await api.challengePlayer(p.user_id)
+/** 1 vs 1: trimite provocarea (cu ultimele setări alese) și o face battle-ul curent (ecranul Battle o deschide). */
+export async function startSoloBattle(p: PlayerMarker, settings: BattleSettings = loadBattleSettings()): Promise<CurrentBattle> {
+  const battle = await api.challengePlayer(p.user_id, settings)
   const c: CurrentBattle = {
     battleId: battle.id,
     sentAt: Date.now() + serverClockOffset(),

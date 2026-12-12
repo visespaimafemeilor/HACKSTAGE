@@ -5,19 +5,30 @@ import { uuid } from '../../lib/uuid'
 // Ca pe server:
 //   - doar echipe din același festival și aceeași grupă se pot provoca, altfel FORBIDDEN;
 //   - clientul trimite doar `choice`; corectitudinea și timpul se calculează aici;
-//   - nextQuestion e idempotent: avansează doar dacă a trecut q_ends_at, deci oricâte apeluri
-//     simultane produc un singur avans;
-//   - scorul unei runde: 500 + 500 × (timp rămas / 15 s) pentru un răspuns corect, iar scorul
+//   - nextQuestion e idempotent: avansează doar dacă a trecut q_ends_at sau au răspuns toți oamenii
+//     (în mock singurul om ești tu; colegii și adversarii sunt boți), deci oricâte apeluri simultane
+//     produc un singur avans;
+//   - cine provoacă alege numărul de întrebări și secundele pe întrebare (implicit 5 × 15);
+//   - scorul unei runde: 500 + 500 × (timp rămas / q_seconds) pentru un răspuns corect, iar scorul
 //     echipei = suma / numărul de membri (o echipă de 6 nu are avantaj față de una de 3).
 
 import { emitMockChange } from '../../lib/realtime'
 import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type Battle, type BattleMode, type BattleOpponent, type LeaderboardEntry, type LiveBattleSummary, type OpenBattle, type Team } from '../../types'
+import { ApiError, type Battle, type BattleMode, type BattleSettings, type BattleOpponent, type LeaderboardEntry, type LiveBattleSummary, type OpenBattle, type Team } from '../../types'
 import { mapMock, publicTeams } from '../map/api.mock.map'
 import { addTeamScore } from '../team/api.mock.team'
 import { currentProfile } from '../user/api.mock.user'
-import { PENDING_SECONDS, QUESTION_SECONDS, REVEAL_SECONDS, TOTAL_QUESTIONS } from './constants'
+import {
+  DEFAULT_SETTINGS,
+  MAX_QUESTIONS,
+  MAX_SECONDS,
+  MIN_QUESTIONS,
+  MIN_SECONDS,
+  PENDING_SECONDS,
+  REVEAL_SECONDS,
+  questionSeconds,
+} from './constants'
 import { z } from 'zod'
 import nibiruQuestions from '../../data/festivals/nibiru/questions.json'
 import { QuestionSchema } from '../../data/schemas'
@@ -87,17 +98,32 @@ function seeded(key: string): number {
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296
 }
 
-function pointsFor(correct: boolean, answeredAt: number, roundEnd: number): number {
+function pointsFor(correct: boolean, answeredAt: number, roundEnd: number, secs: number): number {
   if (!correct) return 0
-  const remaining = Math.max(0, Math.min(QUESTION_SECONDS, (roundEnd - answeredAt) / 1000))
-  return Math.round(500 + 500 * (remaining / QUESTION_SECONDS))
+  const remaining = Math.max(0, Math.min(secs, (roundEnd - answeredAt) / 1000))
+  return Math.round(500 + 500 * (remaining / secs))
 }
 
-/** Punctajul unui bot: răspunde corect cu probabilitatea `accuracy`, după 2–13 s. */
-function botPoints(key: string, accuracy: number, roundEnd: number): number {
+/**
+ * Punctajul unui bot: răspunde corect cu probabilitatea `accuracy`, între 2 s de la start și 2 s înainte
+ * de final (la 15 s: 2–13 s), dar cel târziu la `cut` (runda s-a încheiat mai devreme).
+ */
+function botPoints(key: string, accuracy: number, roundEnd: number, secs: number, cut: number): number {
   const correct = seeded(`${key}:ok`) < accuracy
-  const answeredAt = roundEnd - QUESTION_SECONDS * 1000 + (2 + seeded(`${key}:t`) * 11) * 1000
-  return pointsFor(correct, answeredAt, roundEnd)
+  const scheduled = roundEnd - secs * 1000 + (2 + seeded(`${key}:t`) * Math.max(0, secs - 4)) * 1000
+  return pointsFor(correct, Math.min(scheduled, cut), roundEnd, secs)
+}
+
+/** Setările alese la provocare, verificate ca battle_check_settings de pe server. */
+function checkSettings(s: BattleSettings | undefined): BattleSettings {
+  const out = { ...DEFAULT_SETTINGS, ...s }
+  if (!Number.isInteger(out.total) || out.total < MIN_QUESTIONS || out.total > MAX_QUESTIONS) {
+    throw new ApiError('BAD_INPUT', `Alege între ${MIN_QUESTIONS} și ${MAX_QUESTIONS} întrebări.`)
+  }
+  if (!Number.isInteger(out.seconds) || out.seconds < MIN_SECONDS || out.seconds > MAX_SECONDS) {
+    throw new ApiError('BAD_INPUT', `Alege între ${MIN_SECONDS} și ${MAX_SECONDS} secunde pe întrebare.`)
+  }
+  return out
 }
 
 function loadBattles(): Record<string, StoredBattle> {
@@ -120,7 +146,10 @@ function store(b: StoredBattle) {
 
 function toPublic(b: StoredBattle): Battle {
   const { id, team_a, team_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, last_reveal } = b
-  return { id, team_a, team_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, last_reveal, mode: b.mode ?? 'team' }
+  return {
+    id, team_a, team_b, status, current_q, total_q, q_seconds: questionSeconds(b), q_ends_at,
+    score_a, score_b, winner, last_reveal, mode: b.mode ?? 'team',
+  }
 }
 
 /** Partea mea într-un battle: echipa mea, sau eu la 1 vs 1. */
@@ -154,14 +183,19 @@ function getBattle(battleId: string): StoredBattle {
   return b
 }
 
-/** Punctează runda curentă pentru ambele echipe. */
-function scoreRound(b: StoredBattle, roundEnd: number) {
+/** Punctează runda curentă pentru ambele echipe. `cut` = când s-a încheiat de fapt runda. */
+function scoreRound(b: StoredBattle, roundEnd: number, cut: number) {
+  const secs = questionSeconds(b)
   const q = questionBank(b.festival_id)[b.questions[b.current_q]]
   const mine = b.answers[b.current_q]
-  let myTotal = mine ? pointsFor(mine.choice === q.correct, mine.at, roundEnd) : 0
-  for (let i = 1; i < b.my_members; i++) myTotal += botPoints(`${b.id}:${b.current_q}:mine:${i}`, BOT_ACCURACY_MINE, roundEnd)
+  let myTotal = mine ? pointsFor(mine.choice === q.correct, mine.at, roundEnd, secs) : 0
+  for (let i = 1; i < b.my_members; i++) {
+    myTotal += botPoints(`${b.id}:${b.current_q}:mine:${i}`, BOT_ACCURACY_MINE, roundEnd, secs, cut)
+  }
   let oppTotal = 0
-  for (let i = 0; i < b.opp_members; i++) oppTotal += botPoints(`${b.id}:${b.current_q}:opp:${i}`, BOT_ACCURACY_OPPONENT, roundEnd)
+  for (let i = 0; i < b.opp_members; i++) {
+    oppTotal += botPoints(`${b.id}:${b.current_q}:opp:${i}`, BOT_ACCURACY_OPPONENT, roundEnd, secs, cut)
+  }
 
   const myRound = Math.round(myTotal / b.my_members)
   const oppRound = Math.round(oppTotal / b.opp_members)
@@ -177,9 +211,12 @@ function scoreRound(b: StoredBattle, roundEnd: number) {
 
 /**
  * Aduce battle-ul la zi față de ceasul curent. Echivalentul lui battle-next: dacă au trecut mai
- * multe runde (aplicația a stat închisă), le punctează pe toate, în ordine.
+ * multe runde (aplicația a stat închisă), le punctează pe toate, în ordine. O rundă se încheie și mai
+ * devreme, când au răspuns toți oamenii: în mock, singurul om ești tu.
  */
 function advance(b: StoredBattle, now = Date.now()): boolean {
+  const secs = questionSeconds(b)
+  const allAnswered = (end: number) => now >= end - secs * 1000 && b.answers[b.current_q] !== undefined
   let changed = false
   if (b.status === 'pending' && b.created_at !== undefined && now >= b.created_at + PENDING_MS && now < b.accept_at) {
     b.status = 'declined'
@@ -188,12 +225,13 @@ function advance(b: StoredBattle, now = Date.now()): boolean {
   if (b.status === 'pending' && now >= b.accept_at) {
     b.status = 'active'
     b.current_q = 0
-    b.q_ends_at = iso(b.accept_at + (INTRO_SECONDS + QUESTION_SECONDS) * 1000)
+    b.q_ends_at = iso(b.accept_at + (INTRO_SECONDS + secs) * 1000)
     changed = true
   }
-  while (b.status === 'active' && b.q_ends_at && now >= ms(b.q_ends_at)) {
+  while (b.status === 'active' && b.q_ends_at && (now >= ms(b.q_ends_at) || allAnswered(ms(b.q_ends_at)))) {
     const end = ms(b.q_ends_at)
-    scoreRound(b, end)
+    const cut = Math.min(now, end)
+    scoreRound(b, end, cut)
     if (b.current_q + 1 >= b.total_q) {
       b.status = 'finished'
       b.q_ends_at = null
@@ -202,7 +240,8 @@ function advance(b: StoredBattle, now = Date.now()): boolean {
       if ((b.mode ?? 'team') === 'team') addTeamScore(b.my_side === 'a' ? b.score_a : b.score_b)
     } else {
       b.current_q += 1
-      b.q_ends_at = iso(end + (REVEAL_SECONDS + QUESTION_SECONDS) * 1000)
+      // runda următoare pornește după reveal, socotit de la sfârșitul real al rundei
+      b.q_ends_at = iso(cut + (REVEAL_SECONDS + secs) * 1000)
     }
     changed = true
   }
@@ -222,18 +261,19 @@ function toOpen(b: StoredBattle): OpenBattle {
 /** Scorul (fix) al unei echipe de boți în mock. */
 const botTeamScore = (teamId: string) => Math.round(seeded(`score:${teamId}`) * 40) * 100
 
-function pickQuestions(bank: MockQuestion[]): number[] {
+function pickQuestions(bank: MockQuestion[], total: number): number[] {
   const all = bank.map((_, i) => i)
   const out: number[] = []
-  while (out.length < TOTAL_QUESTIONS && all.length) out.push(all.splice(Math.floor(Math.random() * all.length), 1)[0])
+  while (out.length < total && all.length) out.push(all.splice(Math.floor(Math.random() * all.length), 1)[0])
   return out
 }
 
 // ── implementarea contractului ───────────────────────────────────────────
 
 export const battleMock: BattleApi = {
-  async challenge(teamId: string) {
+  async challenge(teamId: string, settings?: BattleSettings) {
     await delay(300)
+    const { total, seconds } = checkSettings(settings)
     const team = myTeam()
     if (!team) throw new ApiError('FORBIDDEN', 'Ai nevoie de o echipă ca să provoci pe cineva.')
     if (teamId === team.id) throw new ApiError('BAD_INPUT', 'Nu-ți poți provoca propria echipă.')
@@ -253,7 +293,8 @@ export const battleMock: BattleApi = {
       team_b: opponent.team_id,
       status: 'pending',
       current_q: 0,
-      total_q: TOTAL_QUESTIONS,
+      total_q: total,
+      q_seconds: seconds,
       q_ends_at: null,
       score_a: 0,
       score_b: 0,
@@ -262,7 +303,7 @@ export const battleMock: BattleApi = {
       festival_id: currentProfile()?.festival_id,
       age_group: team.age_group,
       my_team: { name: team.name, color: team.color },
-      questions: pickQuestions(questionBank(currentProfile()?.festival_id)),
+      questions: pickQuestions(questionBank(currentProfile()?.festival_id), total),
       accept_at: Date.now() + ACCEPT_AFTER_MS,
       created_at: Date.now(),
       opp: { id: opponent.team_id, name: opponent.name, color: opponent.color, size: opponent.size, avatar_url: null },
@@ -280,8 +321,9 @@ export const battleMock: BattleApi = {
     return toPublic(battle)
   },
 
-  async challengePlayer(userId: string) {
+  async challengePlayer(userId: string, settings?: BattleSettings) {
     await delay(300)
+    const { total, seconds } = checkSettings(settings)
     const me = currentProfile()
     if (!me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
     if (userId === me.id) throw new ApiError('BAD_INPUT', 'Nu te poți provoca pe tine.')
@@ -300,14 +342,15 @@ export const battleMock: BattleApi = {
       mode: 'solo',
       status: 'pending',
       current_q: 0,
-      total_q: TOTAL_QUESTIONS,
+      total_q: total,
+      q_seconds: seconds,
       q_ends_at: null,
       score_a: 0,
       score_b: 0,
       winner: null,
       last_reveal: null,
       festival_id: me.festival_id,
-      questions: pickQuestions(questionBank(me.festival_id)),
+      questions: pickQuestions(questionBank(me.festival_id), total),
       accept_at: Date.now() + ACCEPT_AFTER_MS,
       created_at: Date.now(),
       opp: { id: opponent.user_id, name: opponent.name, color: SOLO_OPP_COLOR, size: 1, avatar_url: opponent.avatar_url },
@@ -362,7 +405,7 @@ export const battleMock: BattleApi = {
       throw new ApiError('BAD_INPUT', 'Runda s-a încheiat.')
     }
     const end = ms(b.q_ends_at)
-    if (now < end - QUESTION_SECONDS * 1000) throw new ApiError('BAD_INPUT', 'Runda n-a început încă.')
+    if (now < end - questionSeconds(b) * 1000) throw new ApiError('BAD_INPUT', 'Runda n-a început încă.')
     if (now > end + ANSWER_GRACE_MS) throw new ApiError('BAD_INPUT', 'Timpul a expirat.')
     if (!Number.isInteger(choice) || choice < 0 || choice > 3) throw new ApiError('BAD_INPUT', 'Variantă invalidă.')
     // contează doar primul răspuns
@@ -495,7 +538,8 @@ export async function simulateIncomingChallenge(mode: BattleMode = 'team'): Prom
     mode,
     status: 'pending',
     current_q: 0,
-    total_q: TOTAL_QUESTIONS,
+    total_q: DEFAULT_SETTINGS.total,
+    q_seconds: DEFAULT_SETTINGS.seconds,
     q_ends_at: null,
     score_a: 0,
     score_b: 0,
@@ -504,7 +548,7 @@ export async function simulateIncomingChallenge(mode: BattleMode = 'team'): Prom
     festival_id: me.festival_id,
     age_group: me.age_group,
     my_team: mode === 'team' ? { name: team!.name, color: team!.color } : undefined,
-    questions: pickQuestions(questionBank(me.festival_id)),
+    questions: pickQuestions(questionBank(me.festival_id), DEFAULT_SETTINGS.total),
     accept_at: NEVER,
     created_at: Date.now(),
     opp,

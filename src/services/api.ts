@@ -5,6 +5,7 @@ import type {
   AgeGroup,
   Battle,
   BattleQuestion,
+  BattleSettings,
   ClaimTicketRequest,
   MemberPosition,
   Friend,
@@ -70,12 +71,14 @@ export interface Api {
   respondInvite(teamId: string, accept: boolean): Promise<Team | null>
 
   // ── battle (RT-01..06) ──────────────────────────────────────────────
-  challenge(teamId: string): Promise<Battle>
+  /** `settings`: câte întrebări și câte secunde pe întrebare (implicit 5 × 15); în afara limitelor -> BAD_INPUT. */
+  challenge(teamId: string, settings?: BattleSettings): Promise<Battle>
   /** 1 vs 1: oricine (și cu echipă) poate provoca un jucător din festivalul și grupa lui, altfel FORBIDDEN. */
-  challengePlayer(userId: string): Promise<Battle>
+  challengePlayer(userId: string, settings?: BattleSettings): Promise<Battle>
   respond(battleId: string, accept: boolean): Promise<Battle>
   getQuestion(battleId: string): Promise<BattleQuestion>
   submitAnswer(battleId: string, idx: number, choice: number): Promise<{ ok: true }>
+  /** Avansează (idempotent) când a expirat timpul sau când au răspuns toți oamenii din battle. */
   nextQuestion(battleId: string): Promise<Battle>
 
   // ── citiri pentru realtime (RT-06): hook-urile le refac la fiecare eveniment ──

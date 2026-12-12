@@ -4,12 +4,14 @@
 // 2 s dacă websocket-ul nu merge): acceptul adversarului, scorurile și rundele apar fără refresh.
 // Ceasul rămâne cel din plan: când expiră o întrebare, fiecare client apelează nextQuestion
 // (idempotent) cu un jitter de 0–400 ms. Primul apel câștigă, ceilalți primesc update-ul prin canal.
+// În plus, după fiecare răspuns clientul apelează imediat nextQuestion: dacă au răspuns toți oamenii,
+// serverul încheie runda fără să mai aștepte timpul, iar ceilalți văd reveal-ul prin canal.
 
 import { useCallback, useEffect, useState } from 'react'
 import { serverClockOffset } from '../../lib/supabase'
 import { api } from '../../services/api'
 import type { BattleQuestion } from '../../types'
-import { QUESTION_SECONDS } from './constants'
+import { questionSeconds } from './constants'
 import { newerBattle, useLiveBattle } from './liveBattle'
 
 export type BattlePhase = 'waiting' | 'declined' | 'intro' | 'question' | 'reveal' | 'result'
@@ -97,9 +99,12 @@ export function useBattle(battleId: string) {
         await api.submitAnswer(battleId, question.idx, choice)
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Răspunsul nu a fost trimis.')
+        return
       }
+      // poate am fost ultimul care a răspuns: runda se încheie acum, nu la final de timp
+      await refresh()
     },
-    [battleId, choices, question],
+    [battleId, choices, question, refresh],
   )
 
   let phase: BattlePhase = 'waiting'
@@ -108,7 +113,7 @@ export function useBattle(battleId: string) {
     if (battle.status === 'declined') phase = 'declined'
     else if (battle.status === 'finished') phase = 'result'
     else if (battle.status === 'active' && endsAt) {
-      const roundStart = endsAt - QUESTION_SECONDS * 1000
+      const roundStart = endsAt - questionSeconds(battle) * 1000
       if (now < roundStart) {
         phase = battle.last_reveal ? 'reveal' : 'intro'
         secondsLeft = Math.ceil((roundStart - now) / 1000)
