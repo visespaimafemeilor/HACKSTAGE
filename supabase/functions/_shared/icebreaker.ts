@@ -16,8 +16,11 @@ export interface IcebreakerResult {
 
 export const LLM_TIMEOUT_MS = 6000
 export const CLAUDE_MODEL = 'claude-opus-5-5'
-/** Se poate schimba din GEMINI_MODEL. */
-export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest'
+/**
+ * Se poate schimba din GEMINI_MODEL. Ales pentru viteză: răspunde în ~1 s, iar gemini-3.x-flash
+ * (fără lite) a durat 8–23 s în teste, peste LLM_TIMEOUT_MS. Aliasul gemini-flash-latest dă 404.
+ */
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'
 
 /** Furnizorul LLM: Gemini (are nivel gratuit) sau Claude. */
 export type LlmProvider =
@@ -206,7 +209,9 @@ async function callGemini(
       config: {
         systemInstruction: system,
         abortSignal: controller.signal,
-        httpOptions: { timeout: timeoutMs, retryOptions: { attempts: 1 } },
+        // fără httpOptions.timeout: SDK-ul îl trimite și ca termen către server, iar Google cere minimum
+        // 10 s (400 INVALID_ARGUMENT). Limita de timeoutMs o impune abortSignal de mai sus.
+        httpOptions: { retryOptions: { attempts: 1 } },
       },
     })
     if (response.promptFeedback?.blockReason) return { status: 'refusal' }
