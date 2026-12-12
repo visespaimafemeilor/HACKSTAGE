@@ -27,3 +27,6 @@ dist-ssr
 
 # biletele generate cu QR (se refac oricand cu: npm run tickets)
 tickets/
+.vercel
+.env*
+!.env.example

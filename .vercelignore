@@ -1,0 +1,10 @@
+# Ce NU se urcă pe Vercel la `vercel deploy` din CLI (secrete și fișiere locale)
+.env
+.env.*
+!.env.example
+supabase/
+tickets/
+node_modules/
+dist/
+.claude/
+scripts/test-*.mjs

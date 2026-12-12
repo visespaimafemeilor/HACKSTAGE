@@ -78,10 +78,12 @@ Ca să deschideți aplicația de pe iPhone-uri, de pe orice rețea, cu HTTPS (me
    ```bash
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
-4. Baza de date, configurarea (login anonim) și funcțiile:
+4. Login anonim: în dashboard, Authentication → Sign In / Providers → **Allow anonymous sign-ins**.
+   Nu folosi `supabase config push`: ar copia în cloud setările de dezvoltare din `config.jsonc`
+   (fără confirmare pe email, fără MFA, site_url pe 127.0.0.1).
+5. Baza de date și funcțiile:
    ```bash
    supabase db push --include-seed
-   supabase config push
    supabase secrets set --env-file <fișier cu TICKET_SECRET și GEMINI_API_KEY>
    supabase functions deploy claim-ticket icebreaker
    ```
