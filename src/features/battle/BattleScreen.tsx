@@ -3,7 +3,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, ErrorText } from '../../components/ui'
+import { Button, ErrorState, ErrorText, LoadingBlock, Skeleton, Spinner } from '../../components/ui'
+import { Icon } from '../../components/icons'
 import { api } from '../../services/api'
 import type { PlayerMarker, Team, TeamMarker } from '../../types'
 import { useTeam } from '../team/useTeam'
@@ -28,6 +29,7 @@ interface Side {
 }
 
 const LETTERS = ['A', 'B', 'C', 'D']
+const membri = (n: number) => `${n} ${n === 1 ? 'membru' : 'membri'}`
 
 export function BattleScreen() {
   const { team, loading } = useTeam()
@@ -39,7 +41,7 @@ export function BattleScreen() {
     setCurrent(c)
   }
 
-  if (loading || !profile) return <p className="pt-10 text-center text-muted">Se încarcă…</p>
+  if (loading || !profile) return <LoadingBlock label="Se încarcă battle-ul" />
 
   // un battle pe echipe pornit înainte să ieși din echipă nu mai are cu cine continua
   if (current && current.opponent.mode === 'team' && !team) {
@@ -89,15 +91,16 @@ function Lobby({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-7">
       <header>
-        <h1 className="text-2xl font-bold">Battle</h1>
-        <p className="text-muted">
-          {TOTAL_QUESTIONS} întrebări de trivia. Răspunsurile corecte și rapide aduc mai multe puncte.
+        <h1 className="page-title">Battle</h1>
+        <p className="mt-2 text-muted">
+          {TOTAL_QUESTIONS} întrebări de trivia, {QUESTION_SECONDS} secunde fiecare. Un răspuns corect dat repede aduce
+          mai multe puncte decât unul dat în ultima secundă.
         </p>
       </header>
 
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface p-1" role="tablist">
+      <div className="grid grid-cols-2 gap-1 rounded-full bg-surface p-1" role="tablist" aria-label="Mod de joc">
         {(['team', 'solo'] as Mode[]).map((m) => (
           <button
             key={m}
@@ -108,7 +111,7 @@ function Lobby({
               setMode(m)
               setError(null)
             }}
-            className={`min-h-11 rounded-xl font-semibold ${mode === m ? 'bg-accent text-white' : 'text-muted'}`}
+            className={`min-h-11 rounded-full font-semibold transition-colors ${mode === m ? 'bg-accent text-on-accent' : 'text-muted hover:text-fg'}`}
           >
             {m === 'team' ? 'Pe echipe' : '1 vs 1'}
           </button>
@@ -121,14 +124,16 @@ function Lobby({
         team ? (
           <TeamLobby team={team} busy={busy} onChallenge={(t) => run(t.team_id, () => challengeTeam(t))} />
         ) : (
-          <div className="flex flex-col items-center gap-3 rounded-3xl bg-surface p-5 text-center">
-            <div className="text-4xl" aria-hidden>
-              ⚡
+          <div className="flex flex-col gap-4 rounded-[22px] bg-surface p-5">
+            <div>
+              <h2 className="text-xl font-semibold">Ai nevoie de o echipă</h2>
+              <p className="mt-1 text-muted">Intră într-o echipă ca să provoci alte echipe, sau joacă 1 vs 1 de unul singur.</p>
             </div>
-            <h2 className="text-lg font-bold">Ai nevoie de o echipă</h2>
-            <p className="text-muted">Intră într-o echipă ca să provoci alte echipe, sau joacă 1 vs 1.</p>
-            <Link to="/team" className="w-full rounded-2xl bg-accent px-5 py-3 font-semibold">
-              Găsește echipă
+            <Link
+              to="/team"
+              className="inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 py-3 text-[15px] font-semibold text-on-accent hover:brightness-105"
+            >
+              Găsește o echipă
             </Link>
           </div>
         )
@@ -146,93 +151,183 @@ async function challengeTeam(t: TeamMarker): Promise<CurrentBattle> {
 
 function TeamLobby({ team, busy, onChallenge }: { team: Team; busy: string | null; onChallenge: (t: TeamMarker) => void }) {
   const [teams, setTeams] = useState<TeamMarker[] | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    let alive = true
     api
       .getTeamMarkers()
-      .then((list) => setTeams(list.filter((t) => t.team_id !== team.id)))
-      .catch(() => setTeams([]))
-  }, [team.id])
+      .then((list) => {
+        if (!alive) return
+        setTeams(list.filter((t) => t.team_id !== team.id))
+        setLoadError(false)
+      })
+      .catch(() => alive && setLoadError(true))
+    return () => {
+      alive = false
+    }
+  }, [team.id, attempt])
+
+  const retry = () => {
+    setTeams(null)
+    setLoadError(false)
+    setAttempt((n) => n + 1)
+  }
 
   return (
     <>
-      <section className="flex items-center gap-3 rounded-3xl bg-surface p-4">
-        <span className="h-10 w-10 shrink-0 rounded-2xl" style={{ background: team.color }} aria-hidden />
+      <div className="flex items-center gap-4 rounded-[22px] bg-surface p-5">
+        <span className="h-10 w-10 shrink-0 rounded-full" style={{ background: team.color }} aria-hidden />
         <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold">{team.name}</div>
-          <div className="text-sm text-muted">echipa ta · {team.members.length} membri</div>
+          <div className="eyebrow">Echipa ta</div>
+          <div className="display truncate text-lg font-semibold">{team.name}</div>
+          <div className="text-sm text-muted">{membri(team.members.length)}</div>
         </div>
-        <div className="text-right">
-          <div className="text-xl font-black">{team.score}</div>
-          <div className="text-xs text-muted">puncte</div>
-        </div>
-      </section>
+        <p className="text-right">
+          <span className="display block text-3xl font-bold tabular-nums leading-none">{team.score}</span>
+          <span className="text-xs text-muted">puncte</span>
+        </p>
+      </div>
 
-      <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">Echipe din grupa ta</h2>
-        {teams === null && <p className="text-muted">Se încarcă echipele…</p>}
-        {teams?.length === 0 && <p className="text-muted">Nu e încă nicio altă echipă de provocat.</p>}
+      <OpponentList
+        title="Echipe pe care le poți provoca"
+        description="Doar echipe din grupa ta de vârstă, de la același festival."
+        loading={teams === null && !loadError}
+        error={loadError ? { title: 'Nu am putut încărca echipele.', onRetry: retry } : null}
+        empty={teams?.length === 0 ? 'Nu e nicio altă echipă activă acum. Revino peste câteva minute, cozile se umplu repede înainte de concerte.' : null}
+      >
         {teams?.map((t) => (
-          <div key={t.team_id} className="flex items-center gap-3 rounded-3xl bg-surface p-3 pl-4">
-            <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: t.color }} aria-hidden />
+          <li key={t.team_id} className="flex min-h-16 items-center gap-3">
+            <span className="h-8 w-8 shrink-0 rounded-full" style={{ background: t.color }} aria-hidden />
             <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold">{t.name}</div>
-              <div className="text-sm text-muted">{t.size} membri</div>
+              <div className="display truncate font-semibold">{t.name}</div>
+              <div className="text-sm text-muted">{membri(t.size)}</div>
             </div>
-            <Button className="min-h-11 px-4 py-2" loading={busy === t.team_id} disabled={!!busy} onClick={() => onChallenge(t)}>
+            <Button
+              variant="secondary"
+              className="min-h-11 px-4 py-2"
+              loading={busy === t.team_id}
+              disabled={!!busy}
+              onClick={() => onChallenge(t)}
+              aria-label={`Provoacă echipa ${t.name}`}
+            >
               Provoacă
             </Button>
-          </div>
+          </li>
         ))}
-      </section>
+      </OpponentList>
 
-      <p className="text-center text-xs text-muted">
-        Scorul unei runde e media membrilor, deci o echipă mică are aceleași șanse ca una mare.
+      <p className="text-xs text-muted">
+        Scorul unei runde e media membrilor, deci o echipă de 2 are aceleași șanse ca una de 6.
       </p>
     </>
   )
 }
 
+/** Lista de adversari (echipe sau jucători) cu stările de încărcare, eroare și gol. */
+function OpponentList({
+  title,
+  description,
+  loading,
+  error,
+  empty,
+  children,
+}: {
+  title: string
+  description: string
+  loading: boolean
+  error: { title: string; onRetry: () => void } | null
+  empty: string | null
+  children: ReactNode
+}) {
+  return (
+    <section aria-label={title} className="border-t border-line pt-6">
+      <h2 className="text-xl font-semibold">{title}</h2>
+      <p className="mt-1 text-sm text-muted">{description}</p>
+      <div className="mt-4">
+        {loading && (
+          <div role="status" className="flex flex-col gap-4">
+            <span className="sr-only">Se încarcă lista</span>
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-3/4" />
+          </div>
+        )}
+        {error && <ErrorState title={error.title} detail="Verifică conexiunea și încearcă din nou." onRetry={error.onRetry} />}
+        {empty && <p className="text-sm text-muted">{empty}</p>}
+        <ul className="flex flex-col divide-y divide-line">{children}</ul>
+      </div>
+    </section>
+  )
+}
+
 function SoloLobby({ minor, busy, onChallenge }: { minor: boolean; busy: string | null; onChallenge: (p: PlayerMarker) => void }) {
   const [players, setPlayers] = useState<PlayerMarker[] | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (minor) return
+    let alive = true
     api
       .getPlayerMarkers()
-      .then(setPlayers)
-      .catch(() => setPlayers([]))
-  }, [minor])
+      .then((list) => {
+        if (!alive) return
+        setPlayers(list)
+        setLoadError(false)
+      })
+      .catch(() => alive && setLoadError(true))
+    return () => {
+      alive = false
+    }
+  }, [minor, attempt])
 
   if (minor) {
-    return <p className="rounded-3xl bg-surface p-5 text-center text-muted">1 vs 1 cu jucători din coadă e disponibil de la 16 ani.</p>
+    return (
+      <p className="rounded-[22px] bg-surface p-5 text-muted">
+        1 vs 1 cu jucători din coadă e disponibil de la 16 ani. Până atunci poți juca pe echipe.
+      </p>
+    )
+  }
+
+  const retry = () => {
+    setPlayers(null)
+    setLoadError(false)
+    setAttempt((n) => n + 1)
   }
 
   return (
     <>
-      <section className="flex flex-col gap-2">
-        <h2 className="font-semibold">Jucători solo din grupa ta</h2>
-        {players === null && <p className="text-muted">Se încarcă jucătorii…</p>}
-        {players?.length === 0 && <p className="text-muted">Nu e încă niciun jucător solo de provocat.</p>}
+      <OpponentList
+        title="Jucători solo din grupa ta"
+        description="Oameni de la cozi care joacă fără echipă. Nu intră în scorul echipei."
+        loading={players === null && !loadError}
+        error={loadError ? { title: 'Nu am putut încărca jucătorii.', onRetry: retry } : null}
+        empty={players?.length === 0 ? 'Nu e niciun jucător solo activ acum. Revino peste câteva minute.' : null}
+      >
         {players?.map((p) => (
-          <div key={p.user_id} className="flex items-center gap-3 rounded-3xl bg-surface p-3 pl-4">
-            <Avatar name={p.name} url={p.avatar_url} size={40} className="border-2 border-accent" />
+          <li key={p.user_id} className="flex min-h-16 items-center gap-3">
+            <Avatar name={p.name} url={p.avatar_url} size={40} />
             <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold">{p.name}</div>
+              <div className="display truncate font-semibold">{p.name}</div>
               <div className="text-sm text-muted">
                 {p.common > 0 ? `${p.common} ${p.common === 1 ? 'artist comun' : 'artiști comuni'}` : 'niciun artist comun'}
               </div>
             </div>
-            <Button className="min-h-11 px-4 py-2" loading={busy === p.user_id} disabled={!!busy} onClick={() => onChallenge(p)}>
+            <Button
+              variant="secondary"
+              className="min-h-11 px-4 py-2"
+              loading={busy === p.user_id}
+              disabled={!!busy}
+              onClick={() => onChallenge(p)}
+              aria-label={`Provoacă pe ${p.name}`}
+            >
               Provoacă
             </Button>
-          </div>
+          </li>
         ))}
-      </section>
-
-      <p className="text-center text-xs text-muted">
-        1 vs 1 nu intră în scorul echipei.
-      </p>
+      </OpponentList>
     </>
   )
 }
@@ -245,8 +340,8 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
 
   if (!battle) {
     return (
-      <div className="flex flex-col gap-4 pt-10 text-center">
-        {error ? <ErrorText>{error}</ErrorText> : <p className="text-muted">Se încarcă battle-ul…</p>}
+      <div className="flex flex-col gap-4 pt-2">
+        {error ? <ErrorText>{error}</ErrorText> : <LoadingBlock label="Se încarcă battle-ul" lines={2} />}
         {error && (
           <Button variant="secondary" onClick={onClose}>
             Înapoi în lobby
@@ -268,15 +363,15 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
 
       {phase === 'waiting' && (
         <Centered>
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-line border-t-accent" aria-hidden />
-          <h2 className="text-xl font-bold">Provocare trimisă</h2>
+          <Spinner className="h-8 w-8 text-accent-ink" />
+          <h2 className="text-2xl font-semibold">Provocare trimisă</h2>
           <p className="text-muted">Așteptăm ca {oppTitle} să accepte…</p>
         </Centered>
       )}
 
       {phase === 'declined' && (
         <Centered>
-          <h2 className="text-xl font-bold">{solo ? opp.name : `Echipa ${opp.name}`} a refuzat provocarea</h2>
+          <h2 className="text-2xl font-semibold">{solo ? opp.name : `Echipa ${opp.name}`} a refuzat provocarea</h2>
           <p className="text-muted">{solo ? 'Încearcă alt jucător.' : 'Încearcă altă echipă.'}</p>
           <Button className="w-full" onClick={onClose}>
             Înapoi în lobby
@@ -286,8 +381,10 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
 
       {phase === 'intro' && (
         <Centered>
-          <p className="text-muted">Provocare acceptată!</p>
-          <div className="text-7xl font-black tabular-nums">{secondsLeft}</div>
+          <p className="text-muted">Provocare acceptată</p>
+          <div className="display text-8xl font-bold tabular-nums" aria-live="polite">
+            {secondsLeft}
+          </div>
           <p className="text-muted">Prima întrebare începe imediat.</p>
         </Centered>
       )}
@@ -298,15 +395,17 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
             <span>
               Întrebarea {question.idx + 1} din {battle.total_q}
             </span>
-            <span className={`font-bold tabular-nums ${secondsLeft <= 5 ? 'text-danger' : 'text-fg'}`}>{secondsLeft} s</span>
+            <span className={`font-semibold tabular-nums ${secondsLeft <= 5 ? 'text-danger' : 'text-fg'}`}>
+              {secondsLeft} s<span className="sr-only"> rămase</span>
+            </span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
             <div
               className="h-full rounded-full bg-accent transition-[width] duration-200 ease-linear"
               style={{ width: `${(secondsLeft / QUESTION_SECONDS) * 100}%` }}
             />
           </div>
-          <h2 className="text-2xl font-bold leading-snug">{question.text}</h2>
+          <h2 className="text-2xl font-semibold leading-snug">{question.text}</h2>
           <div className="flex flex-col gap-2">
             {question.options.map((o, i) => {
               const picked = choices[question.idx]
@@ -317,15 +416,16 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
                   type="button"
                   disabled={answered}
                   onClick={() => answer(i)}
-                  className={`flex min-h-14 items-center gap-3 rounded-2xl border px-4 text-left text-lg transition ${
+                  aria-pressed={picked === i}
+                  className={`flex min-h-16 items-center gap-3 rounded-2xl px-4 text-left text-lg transition-colors ${
                     picked === i
-                      ? 'border-accent bg-accent/20'
+                      ? 'bg-accent text-on-accent'
                       : answered
-                        ? 'border-line bg-surface opacity-50'
-                        : 'border-line bg-surface active:bg-surface-2'
+                        ? 'bg-surface opacity-50'
+                        : 'bg-surface hover:bg-surface-2 active:bg-surface-2'
                   }`}
                 >
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-bold">
+                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-mono text-sm font-semibold ${picked === i ? 'bg-on-accent/15' : 'bg-surface-2'}`}>
                     {LETTERS[i]}
                   </span>
                   {o}
@@ -334,7 +434,9 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
             })}
           </div>
           {choices[question.idx] !== undefined && (
-            <p className="text-center text-sm text-muted">Răspuns trimis. Rezultatul apare la finalul rundei.</p>
+            <p role="status" className="text-center text-sm text-muted">
+              Răspuns trimis. Vezi dacă e corect când expiră timpul.
+            </p>
           )}
         </section>
       )}
@@ -367,7 +469,7 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
 
 function Scoreboard({ me, opp, myScore, oppScore }: { me: Side; opp: Opponent; myScore: number; oppScore: number }) {
   return (
-    <section className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-3xl bg-surface p-4">
+    <section aria-label="Scor" className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-[22px] bg-surface p-5">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           {opp.mode === 'solo' ? (
@@ -377,9 +479,9 @@ function Scoreboard({ me, opp, myScore, oppScore }: { me: Side; opp: Opponent; m
           )}
           <span className="truncate text-sm text-muted">{me.name}</span>
         </div>
-        <div className="text-3xl font-black tabular-nums">{myScore}</div>
+        <div className="display mt-2 text-5xl font-bold tabular-nums leading-none">{myScore}</div>
       </div>
-      <span className="text-sm font-bold text-muted">VS</span>
+      <span className="text-xs font-medium uppercase tracking-wider text-muted">vs</span>
       <div className="min-w-0 text-right">
         <div className="flex items-center justify-end gap-2">
           <span className="truncate text-sm text-muted">{opp.name}</span>
@@ -389,7 +491,7 @@ function Scoreboard({ me, opp, myScore, oppScore }: { me: Side; opp: Opponent; m
             <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: opp.color }} aria-hidden />
           )}
         </div>
-        <div className="text-3xl font-black tabular-nums">{oppScore}</div>
+        <div className="display mt-2 text-5xl font-bold tabular-nums leading-none">{oppScore}</div>
       </div>
     </section>
   )
@@ -406,11 +508,11 @@ function Reveal({
   picked?: number
   footer: string
 }) {
-  const verdict = picked === undefined ? 'N-ai răspuns la timp' : picked === correct ? 'Corect!' : 'Greșit'
+  const verdict = picked === undefined ? 'N-ai răspuns la timp' : picked === correct ? 'Corect' : 'Greșit'
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-3" aria-live="polite">
       <h2
-        className={`text-center text-2xl font-black ${picked === correct ? 'text-ok' : picked === undefined ? 'text-muted' : 'text-danger'}`}
+        className={`text-center text-3xl font-bold ${picked === correct ? 'text-ok' : picked === undefined ? 'text-muted' : 'text-danger'}`}
       >
         {verdict}
       </h2>
@@ -421,12 +523,14 @@ function Reveal({
             {question.options.map((o, i) => (
               <div
                 key={i}
-                className={`flex min-h-12 items-center gap-3 rounded-2xl border px-4 ${
-                  i === correct ? 'border-ok bg-ok/15' : i === picked ? 'border-danger bg-danger/10' : 'border-line opacity-50'
+                className={`flex min-h-14 items-center gap-3 rounded-2xl px-4 ${
+                  i === correct ? 'bg-ok/15 ring-1 ring-ok' : i === picked ? 'bg-danger/10 ring-1 ring-danger' : 'bg-surface opacity-50'
                 }`}
               >
-                <span className="w-5 font-bold">{LETTERS[i]}</span>
-                {o}
+                <span className="w-5 font-mono font-semibold">{LETTERS[i]}</span>
+                <span className="flex-1">{o}</span>
+                {i === correct && <Icon name="check" className="h-5 w-5 text-ok" />}
+                {i === picked && i !== correct && <Icon name="close" className="h-5 w-5 text-danger" />}
               </div>
             ))}
           </div>
@@ -456,29 +560,32 @@ function Result({
 }) {
   return (
     <Centered>
-      <div className="text-6xl" aria-hidden>
-        {tie ? '🤝' : won ? '🏆' : '💪'}
-      </div>
+      <span
+        className={`grid h-16 w-16 place-items-center rounded-full ${won ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted'}`}
+        aria-hidden
+      >
+        <Icon name={tie ? 'equal' : won ? 'trophy' : 'battle'} className="h-7 w-7" />
+      </span>
       {opp.mode === 'solo' ? (
         <>
-          <h2 className="text-3xl font-black">{tie ? 'Egalitate!' : won ? 'Ai câștigat!' : 'Ai pierdut'}</h2>
+          <h2 className="page-title">{tie ? 'Egalitate' : won ? 'Ai câștigat' : 'Ai pierdut'}</h2>
           <p className="text-muted">
             {tie ? `Același scor ca ${opp.name}.` : won ? `L-ai învins pe ${opp.name}.` : `${opp.name} a fost mai rapid de data asta.`}
           </p>
         </>
       ) : (
         <>
-          <h2 className="text-3xl font-black">{tie ? 'Egalitate!' : won ? 'Ați câștigat!' : 'Ați pierdut'}</h2>
+          <h2 className="page-title">{tie ? 'Egalitate' : won ? 'Ați câștigat' : 'Ați pierdut'}</h2>
           <p className="text-muted">
             {tie ? `Același scor ca echipa ${opp.name}.` : won ? `Ați învins echipa ${opp.name}.` : `Echipa ${opp.name} a fost mai rapidă de data asta.`}
           </p>
-          <p className="rounded-2xl bg-surface px-4 py-3">
-            <b>+{myScore}</b> puncte pentru {me.name}
+          <p className="text-lg">
+            <b className="tabular-nums">+{myScore}</b> puncte pentru {me.name}
           </p>
         </>
       )}
-      <p className="text-xs text-muted">
-        Scor final: {myScore} – {oppScore}
+      <p className="text-sm tabular-nums text-muted">
+        Scor final {myScore}–{oppScore}
       </p>
       <Button className="w-full" onClick={onClose}>
         Înapoi în lobby

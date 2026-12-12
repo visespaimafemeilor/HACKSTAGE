@@ -2,12 +2,17 @@ import { useRef, useState } from 'react'
 import { ArtistPicker } from './ArtistPicker'
 import { Avatar } from './Avatar'
 import { resizeAvatar } from './avatarImage'
-import { Button, ErrorText, Toggle } from '../../components/ui'
+import { Button, ErrorText, inputClass, Section, Toggle } from '../../components/ui'
+import { Icon } from '../../components/icons'
+import { Ticket } from '../../components/Ticket'
 import festivals from './data/festivals.json'
 import { useSession } from './session'
 import { AGE_GROUP_LABEL } from './ticket'
 import { api } from '../../services/api'
 import { ARTISTS_MIN, DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, type Festival, type ProfilePatch } from '../../types'
+
+const formatDate = (iso: string) =>
+  new Date(iso + 'T12:00:00').toLocaleDateString('ro-RO', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export function ProfileScreen() {
   const { profile, setProfile, signOut } = useSession()
@@ -62,53 +67,76 @@ export function ProfileScreen() {
     }
   }
 
-  return (
-    <div className="flex flex-col gap-5">
-      <header className="pt-1">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent">Contul tău</p>
-        <h1 className="mt-1 text-3xl font-black tracking-tight">Profil de festival</h1>
-        <p className="mt-1 text-sm text-muted">Detaliile pe care le folosește QueueUp pentru a te conecta.</p>
-      </header>
+  const editButton = (onClick: () => void, what: string) => (
+    <button
+      type="button"
+      className="min-h-11 shrink-0 rounded-full bg-surface-2 px-4 text-sm font-medium hover:bg-line"
+      onClick={onClick}
+      aria-label={`Editează ${what}`}
+    >
+      Editează
+    </button>
+  )
 
-      <section className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-surface-2 via-surface to-surface p-5 shadow-xl shadow-black/20">
-        <div className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-accent/10 blur-2xl" />
-        <div className="relative flex items-center gap-4">
-          <Avatar name={profile.display_name} url={profile.avatar_url} size={64} className="shadow-lg shadow-accent/20" />
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-xl font-bold">{profile.display_name}</h2>
-            <p className="mt-0.5 truncate text-sm text-muted">{festival?.name ?? profile.festival_id}</p>
-          </div>
-        </div>
-        <div className="relative mt-5 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-ok/10 px-3 py-1.5 text-xs font-semibold text-ok">
-            <span className="h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />
-            Acces prin bilet
-          </span>
-          <span className="rounded-full bg-surface-2 px-3 py-1.5 text-xs font-semibold text-fg/80">
-            {AGE_GROUP_LABEL[profile.age_group]}
-          </span>
-          <p className="w-full text-xs leading-relaxed text-muted">
-            Vezi și joci doar cu oameni din aceeași grupă de vârstă.
-          </p>
-        </div>
-      </section>
+  return (
+    <div className="flex flex-col gap-8">
+      <Ticket
+        label="Biletul tău"
+        main={
+          <>
+            <div className="flex items-center justify-between font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-on-accent/65">
+              <span>{festival?.name ?? profile.festival_id}</span>
+              <span>{festival ? formatDate(festival.starts_on) : ''}</span>
+            </div>
+            <div className="mt-6 flex items-end gap-4">
+              <Avatar name={profile.display_name} url={profile.avatar_url} size={64} className="ring-2 ring-on-accent/80" />
+              <div className="min-w-0">
+                <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-on-accent/65">Nume afișat</p>
+                <h1 className="page-title mt-1 break-words">{profile.display_name}</h1>
+              </div>
+            </div>
+          </>
+        }
+        stub={
+          <dl className="grid grid-cols-3 gap-3">
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-on-accent/65">Vârstă</dt>
+              <dd className="display mt-1 text-xl font-semibold">{AGE_GROUP_LABEL[profile.age_group]}</dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-on-accent/65">Bilet</dt>
+              <dd className="display mt-1 flex items-center gap-1 text-xl font-semibold">
+                <Icon name="check" className="h-5 w-5" />
+                Valid
+              </dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-on-accent/65">Pe hartă</dt>
+              <dd className="display mt-1 text-xl font-semibold">{profile.is_ghost ? 'Ascuns' : 'Vizibil'}</dd>
+            </div>
+          </dl>
+        }
+      />
+
+      <p className="-mt-4 text-sm text-muted">
+        Vezi și joci doar cu oameni din grupa ta de vârstă. Grupa vine de pe bilet și nu se poate schimba.
+      </p>
 
       <ErrorText>{error}</ErrorText>
 
-      <section className="rounded-3xl bg-surface p-4">
-        <h2 className="font-semibold">Poza de profil</h2>
-        <p className="mt-1 text-sm text-muted">
-          Opțională. O văd echipa ta și, dacă joci singur, ceilalți din grupa ta pe hartă și în 1 vs 1. Pune o poză
-          cu care ești ok să te vadă oameni noi.
-        </p>
+      <Section
+        title="Poza de profil"
+        description="Opțională. O văd echipa ta și, dacă joci singur, ceilalți din grupa ta pe hartă și în 1 vs 1. Pune o poză cu care ești ok să te vadă oameni noi."
+      >
         <input
           ref={fileInput}
           type="file"
           accept="image/*"
           className="hidden"
+          aria-label="Alege o poză de profil"
           onChange={(e) => changePhoto(e.target.files?.[0])}
         />
-        <div className="mt-3 flex gap-2">
+        <div className="flex gap-2">
           <Button className="flex-1" loading={photoBusy} onClick={() => fileInput.current?.click()}>
             {profile.avatar_url ? 'Schimbă poza' : 'Adaugă poză'}
           </Button>
@@ -118,38 +146,37 @@ export function ProfileScreen() {
             </Button>
           )}
         </div>
-      </section>
+      </Section>
 
-      <section className="rounded-3xl bg-surface p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold">Nume afișat</h2>
-          {editing !== 'name' && (
-            <button
-              type="button"
-              className="min-h-11 px-2 text-accent"
-              onClick={() => {
-                setName(profile.display_name)
-                setEditing('name')
-              }}
-            >
-              Editează
-            </button>
-          )}
-        </div>
+      <Section
+        title="Nume afișat"
+        description="Îl văd colegii de echipă și echipele cu care joci."
+        aside={
+          editing !== 'name' &&
+          editButton(() => {
+            setName(profile.display_name)
+            setEditing('name')
+          }, 'numele afișat')
+        }
+      >
         {editing === 'name' ? (
           <form
-            className="mt-2 flex flex-col gap-3"
+            className="flex flex-col gap-3"
             onSubmit={(e) => {
               e.preventDefault()
               save({ display_name: name.trim() })
             }}
           >
+            <label htmlFor="edit-name" className="sr-only">
+              Nume afișat
+            </label>
             <input
+              id="edit-name"
               autoFocus
               value={name}
               maxLength={DISPLAY_NAME_MAX}
               onChange={(e) => setName(e.target.value)}
-              className="min-h-11 w-full rounded-2xl border border-line bg-bg px-4 py-3 text-fg focus:border-accent focus:outline-none"
+              className={inputClass}
             />
             <div className="flex gap-2">
               <Button type="button" variant="secondary" className="flex-1" onClick={() => setEditing(null)}>
@@ -160,29 +187,22 @@ export function ProfileScreen() {
               </Button>
             </div>
           </form>
-        ) : (
-          <p className="mt-1 text-muted">{profile.display_name}</p>
-        )}
-      </section>
+        ) : null}
+      </Section>
 
-      <section className="rounded-3xl bg-surface p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold">Artiștii mei</h2>
-          {editing !== 'artists' && (
-            <button
-              type="button"
-              className="min-h-11 px-2 text-accent"
-              onClick={() => {
-                setArtists(profile.artists)
-                setEditing('artists')
-              }}
-            >
-              Editează
-            </button>
-          )}
-        </div>
+      <Section
+        title="Artiștii mei"
+        description={`${profile.artists.length} aleși. După ei te potrivim cu oameni din coadă.`}
+        aside={
+          editing !== 'artists' &&
+          editButton(() => {
+            setArtists(profile.artists)
+            setEditing('artists')
+          }, 'artiștii')
+        }
+      >
         {editing === 'artists' ? (
-          <div className="mt-2 flex flex-col gap-4">
+          <div className="flex flex-col gap-4">
             <ArtistPicker value={artists} onChange={setArtists} />
             <div className="flex gap-2">
               <Button type="button" variant="secondary" className="flex-1" onClick={() => setEditing(null)}>
@@ -199,28 +219,27 @@ export function ProfileScreen() {
             </div>
           </div>
         ) : (
-          <div className="mt-2 flex flex-wrap gap-2">
+          <ul className="flex flex-wrap gap-x-2 gap-y-2">
             {profile.artists.map((a) => (
-              <span key={a} className="rounded-full bg-surface-2 px-3 py-1.5 text-sm">
+              <li key={a} className="rounded-full bg-surface-2 px-3.5 py-1.5 text-sm">
                 {a}
-              </span>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </section>
+      </Section>
 
-      <section className="flex items-center gap-4 rounded-3xl bg-surface p-4">
-        <div className="flex-1">
-          <h2 className="font-semibold">Ghost mode</h2>
-          <p className="text-sm text-muted">Nu apari pe hartă și nu ești pus în echipe noi.</p>
-        </div>
-        <Toggle label="Ghost mode" checked={profile.is_ghost} onChange={(v) => save({ is_ghost: v })} />
-      </section>
+      <Section
+        title="Ghost mode"
+        description="Nu apari pe hartă și nu ești pus în echipe noi cu necunoscuți."
+        aside={<Toggle label="Ghost mode" checked={profile.is_ghost} onChange={(v) => save({ is_ghost: v })} />}
+      />
 
-      <Button variant="danger" onClick={signOut}>
-        Ieși din cont
-      </Button>
-      <p className="-mt-3 text-center text-xs text-muted">Poți intra din nou cu același bilet.</p>
+      <Section title="Cont" description="Poți intra din nou oricând cu același bilet.">
+        <Button variant="danger" className="w-full" onClick={signOut}>
+          Ieși din cont
+        </Button>
+      </Section>
     </div>
   )
 }

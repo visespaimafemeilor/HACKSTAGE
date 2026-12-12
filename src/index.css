@@ -1,41 +1,51 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/space-grotesk';
 
+/*
+ * Direcție: afiș de festival. Fundal cald (aproape negru / crem ca hârtia),
+ * rozul Nibiru (#E2358E, din festival.json) ca singura culoare puternică (--color-accent),
+ * portocaliu rar pentru ce e live (--color-accent-2).
+ * --color-accent-ink = rozul folosit ca text (mai deschis pe fundal închis, mai închis pe crem).
+ * --color-on-accent = textul de pe fundal roz.
+ */
 @theme {
-  --color-bg: #100d1c;
-  --color-surface: #1b172b;
-  --color-surface-2: #28223d;
-  --color-line: #39324f;
-  --color-muted: #a9a3ba;
-  --color-fg: #fff;
-  --color-accent: #ff4f91;
-  --color-accent-2: #ffb65c;
-  --color-ok: #3ddc97;
-  --color-danger: #ff6b6b;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+  --color-bg: #12110f;
+  --color-surface: #1c1a17;
+  --color-surface-2: #282521;
+  --color-line: #36322d;
+  --color-muted: #a49e92;
+  --color-fg: #f4efe4;
+  --color-accent: #e2358e;
+  --color-accent-ink: #ff6fb3;
+  --color-on-accent: #fff;
+  --color-accent-2: #ffa24a;
+  --color-ok: #6fd99a;
+  --color-danger: #ff6a5c;
+  --font-sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 }
 
 :root {
   color-scheme: dark;
-  --app-glow: rgba(119, 68, 139, 0.18);
-  --app-glass: rgba(16, 13, 28, 0.9);
-  --app-shadow: rgba(8, 6, 16, 0.28);
 }
 
 html[data-theme='light'] {
   color-scheme: light;
-  --color-bg: #f5f2f8;
-  --color-surface: #fff;
-  --color-surface-2: #eee9f3;
-  --color-line: #ddd5e6;
-  --color-muted: #6a6277;
-  --color-fg: #211a2c;
-  --color-accent: #c12663;
-  --color-accent-2: #a65c00;
-  --color-ok: #16794f;
-  --color-danger: #b92e43;
-  --app-glow: rgba(216, 46, 114, 0.08);
-  --app-glass: rgba(255, 255, 255, 0.92);
-  --app-shadow: rgba(39, 26, 54, 0.12);
+  --color-bg: #f6efe4;
+  --color-surface: #fdf9f2;
+  --color-surface-2: #ece3d5;
+  --color-line: #ddd2c1;
+  --color-muted: #6c6158;
+  --color-fg: #1a1023;
+  --color-accent: #e2358e;
+  --color-accent-ink: #b51c6c;
+  --color-on-accent: #fff;
+  --color-accent-2: #c45a00;
+  --color-ok: #1d7a47;
+  --color-danger: #b8322a;
 }
 
 html,
@@ -46,15 +56,12 @@ body,
 
 body {
   margin: 0;
-  background:
-    radial-gradient(ellipse at 50% -18%, var(--app-glow), transparent 48%),
-    var(--color-bg);
+  background: var(--color-bg);
   color: var(--color-fg);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
-  transition: background-color 180ms ease, color 180ms ease;
 }
 
 button,
@@ -62,10 +69,53 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
+/* În @layer base, ca utilitarele Tailwind (ex. focus:outline-none pe inputuri) să-l poată suprascrie */
+@layer base {
+  :where(button, a, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-accent-ink);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  .display {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+  }
+}
+
+/* Titlul mare al fiecărui ecran */
+.page-title {
+  font-family: var(--font-display);
+  font-size: clamp(34px, 10vw, 44px);
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+
+/* Etichetă mică deasupra titlurilor */
+.eyebrow {
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 2000;
+  border-radius: 999px;
+  background: var(--color-accent);
+  padding: 10px 16px;
+  color: var(--color-on-accent);
+  font-weight: 600;
+}
+.skip-link:focus {
+  top: 12px;
 }
 
 .app-topbar {
@@ -73,126 +123,104 @@ a:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 4px 0 24px;
+  padding: 2px 0 28px;
 }
 
 .app-topbar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
 .app-brand {
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   color: var(--color-fg);
   text-decoration: none;
 }
 
 .brand-mark {
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 30px;
+  height: 30px;
   flex: none;
   place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 13px;
-  background: linear-gradient(145deg, var(--color-accent), var(--color-accent-2));
-  box-shadow: 0 5px 20px rgba(255, 79, 145, 0.2);
-  color: white;
-  font-size: 21px;
-  font-weight: 900;
-  font-style: italic;
-}
-
-.brand-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  border-radius: 9px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
 }
 
 .brand-name {
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
-}
-
-.brand-caption {
-  color: var(--color-muted);
-  font-size: 9px;
+  font-family: var(--font-display);
+  font-size: 19px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: -0.04em;
 }
 
 .festival-chip {
   display: inline-flex;
-  min-height: 34px;
+  min-height: 30px;
   align-items: center;
   gap: 7px;
-  border: 1px solid var(--color-line);
   border-radius: 999px;
-  background: var(--color-surface);
+  background: var(--color-surface-2);
   padding: 0 11px;
   color: var(--color-fg);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
-.festival-chip-dot {
+/* Punct „live”: coralul, singurul loc unde apare des */
+.live-dot {
   width: 7px;
   height: 7px;
+  flex: none;
   border-radius: 50%;
   background: var(--color-accent-2);
-  box-shadow: 0 0 10px rgba(255, 182, 92, 0.55);
 }
 
 .app-nav {
-  border-top: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
-  background: var(--app-glass);
-  box-shadow: 0 -12px 32px var(--app-shadow);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-}
-
-.app-nav ul {
-  padding-top: 7px;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-bg);
 }
 
 .app-tab {
-  position: relative;
   display: flex;
-  min-height: 54px;
+  min-height: 56px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  border-radius: 14px;
   color: var(--color-muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
-  transition: color 160ms ease, background-color 160ms ease;
+  transition: color 120ms ease;
+}
+
+.app-tab-icon-wrap {
+  display: grid;
+  width: 52px;
+  height: 28px;
+  place-items: center;
+  border-radius: 999px;
+  transition: background-color 160ms ease;
 }
 
 .app-tab-active {
-  background: color-mix(in srgb, var(--color-accent) 9%, transparent);
   color: var(--color-fg);
+  font-weight: 600;
 }
 
-.app-tab-active::before {
-  position: absolute;
-  top: -8px;
-  left: 50%;
-  width: 24px;
-  height: 2px;
-  border-radius: 99px;
+.app-tab-active .app-tab-icon-wrap {
   background: var(--color-accent);
-  content: '';
-  transform: translateX(-50%);
+  color: var(--color-on-accent);
 }
 
 .app-tab-icon {
@@ -202,24 +230,58 @@ a:focus-visible {
 
 .theme-toggle {
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   flex: none;
   place-items: center;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  background: var(--color-surface-2);
-  color: var(--color-fg);
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+  border-radius: 999px;
+  color: var(--color-muted);
 }
 
-.theme-toggle:active {
-  transform: scale(0.96);
+.theme-toggle:hover {
+  color: var(--color-fg);
 }
 
 .theme-toggle svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
+}
+
+/*
+ * Bilet: colțuri rotunjite + două crestături laterale în dreptul perforației.
+ * --notch-y = poziția perforației (de sus). Folosit în onboarding și profil.
+ */
+.ticket {
+  --notch: 11px;
+  --notch-y: 70%;
+  position: relative;
+  border-radius: 18px;
+  -webkit-mask:
+    radial-gradient(circle var(--notch) at 0 var(--notch-y), #0000 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% var(--notch-y), #0000 98%, #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle var(--notch) at 0 var(--notch-y), #0000 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% var(--notch-y), #0000 98%, #000) right / 51% 100% no-repeat;
+}
+
+.ticket-perf {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: var(--notch-y);
+  border-top: 2px dashed color-mix(in srgb, currentColor 22%, transparent);
+}
+
+/* Skeleton pentru stările de încărcare */
+.skeleton {
+  border-radius: 6px;
+  background: var(--color-surface-2);
+  animation: qu-fade 1.4s ease-in-out infinite;
+}
+@keyframes qu-fade {
+  50% {
+    opacity: 0.55;
+  }
 }
 
 /* Safari face zoom pe inputuri sub 16px */
@@ -259,13 +321,14 @@ select {
 .qu-poi {
   transform: translate(-50%, -50%);
   width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 800; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 2px rgba(0,0,0,.35);
+  font-size: 12px; font-weight: 700; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 2px rgba(0,0,0,.35);
 }
+.qu-poi svg { width: 12px; height: 12px; }
 .qu-team {
   transform: translate(-50%, -50%);
   width: 28px; height: 28px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
-  font-size: 13px; font-weight: 800; color: #fff; border: 2px solid rgba(255,255,255,.9);
-  box-shadow: 0 1px 4px rgba(0,0,0,.4);
+  font-size: 13px; font-weight: 700; color: #fff; border: 2px solid rgba(255,255,255,.9);
+  box-shadow: 0 1px 2px rgba(0,0,0,.3);
 }
 .qu-team.mine { width: 36px; height: 36px; border: 3px solid #fff; outline: 3px solid var(--color-bg); animation: qu-pulse 1.6s infinite; }
 .qu-me {
@@ -286,3 +349,15 @@ select {
 }
 .qu-mate-dot { width: 14px; height: 14px; border-radius: 999px; background: var(--mate); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 @keyframes qu-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,255,255,.5); } 50% { box-shadow: 0 0 0 8px rgba(255,255,255,0); } }
+
+/* Mișcare redusă: fără puls, skeleton static, tranziții aproape instant */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -24,6 +24,9 @@
     "test:teammates": "node scripts/test-teammates.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "html5-qrcode": "^2.3.9",
     "leaflet": "^1.9.4",

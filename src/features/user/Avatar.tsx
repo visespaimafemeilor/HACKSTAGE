@@ -1,4 +1,4 @@
-// Poza de profil rotundă; fără poză, inițiala numelui pe un gradient.
+// Poza de profil rotundă; fără poză, inițiala numelui pe fundal roz.
 
 export function Avatar({
   name,
@@ -18,7 +18,7 @@ export function Avatar({
   return (
     <span
       style={style}
-      className={`grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-2 font-black text-white ${className}`}
+      className={`grid shrink-0 place-items-center rounded-full bg-accent font-semibold text-on-accent ${className}`}
       aria-hidden
     >
       {name.trim().slice(0, 1).toUpperCase() || '?'}

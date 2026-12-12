@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import allArtists from './data/artists.json'
 import { ARTISTS_MAX, ARTISTS_MIN } from '../../types'
-import { Chip } from '../../components/ui'
+import { Chip, inputClass } from '../../components/ui'
+import { Icon } from '../../components/icons'
 
 const norm = (s: string) =>
   s
@@ -30,16 +31,20 @@ export function ArtistPicker({ value, onChange }: { value: string[]; onChange: (
         <span className="text-muted">
           Minim {ARTISTS_MIN}, maxim {ARTISTS_MAX}
         </span>
-        <span className={value.length >= ARTISTS_MIN ? 'font-semibold text-ok' : 'text-muted'}>
-          {value.length}/{ARTISTS_MAX}
+        <span
+          aria-live="polite"
+          className={`inline-flex items-center gap-1 tabular-nums ${value.length >= ARTISTS_MIN ? 'font-semibold text-ok' : 'text-muted'}`}
+        >
+          {value.length >= ARTISTS_MIN && <Icon name="check" className="h-4 w-4" />}
+          {value.length} din {ARTISTS_MAX} aleși
         </span>
       </div>
 
       {value.length > 0 && (
-        <div className="flex flex-wrap gap-2" aria-label="Artiști aleși">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Artiști aleși">
           {value.map((a) => (
-            <Chip key={a} selected onClick={() => toggle(a)}>
-              {a} ✕
+            <Chip key={a} selected onClick={() => toggle(a)} label={`Scoate ${a}`}>
+              {a}
             </Chip>
           ))}
         </div>
@@ -50,18 +55,23 @@ export function ArtistPicker({ value, onChange }: { value: string[]; onChange: (
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Caută un artist"
-        className="min-h-11 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+        aria-label="Caută un artist în line-up"
+        className={inputClass}
       />
 
       {full && <p className="text-sm text-accent-2">Ai ales {ARTISTS_MAX} artiști. Scoate unul ca să adaugi altul.</p>}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Artiști din line-up">
         {options.map((a) => (
           <Chip key={a} onClick={() => toggle(a)}>
             {a}
           </Chip>
         ))}
-        {options.length === 0 && <p className="text-sm text-muted">Niciun artist găsit.</p>}
+        {options.length === 0 && (
+          <p className="text-sm text-muted">
+            {query.trim() ? `Niciun artist din line-up nu conține „${query.trim()}”.` : 'I-ai ales pe toți.'}
+          </p>
+        )}
       </div>
     </div>
   )
