@@ -4,6 +4,10 @@
 -- Totul e într-o tranzacție cu rollback.
 begin;
 
+\echo '--- prin API (PostgREST) e activ pg_safeupdate: niciun DELETE fără WHERE în reset_demo()'
+select prosrc !~* 'delete\s+from\s+[a-z_.]+\s*;' as fara_delete_fara_where
+from pg_proc where oid = 'public.reset_demo()'::regprocedure;
+
 \echo '--- starea din seed'
 select (select count(*) from public.profiles) as boti, (select count(*) from public.teams) as echipe,
        (select count(*) from public.positions) as pe_harta;

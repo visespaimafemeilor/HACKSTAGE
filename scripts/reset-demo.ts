@@ -74,7 +74,7 @@ async function main() {
   }
 
   const { data, error } = await sb.rpc('reset_demo')
-  if (error) fail(`reset_demo(): ${error.message}${error.details ? ` (${error.details})` : ''}`)
+  if (error) throw new Error(`reset_demo(): ${error.message}${error.details ? ` (${error.details})` : ''}`)
   const r = data as { deleted_users: number; deleted_battles: number; deleted_teams: number; bots: number; teams: number; on_map: number }
 
   const secs = ((Date.now() - t0) / 1000).toFixed(1)
@@ -84,4 +84,9 @@ async function main() {
   if (r.on_map < 40 || r.teams < 5) console.warn('! Mai puțin de 40 de oameni sau 5 echipe: e încărcat seed-ul (supabase/seeds/map.sql)?')
 }
 
-main().catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)))
+// fără process.exit() aici: cu conexiunile clientului încă deschise, Node pe Windows
+// se oprește cu „Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)”
+main().catch((e: unknown) => {
+  console.error(`✗ ${e instanceof Error ? e.message : String(e)}`)
+  process.exitCode = 1
+})
