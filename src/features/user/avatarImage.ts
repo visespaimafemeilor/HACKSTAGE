@@ -1,21 +1,21 @@
-// Poza de profil: o micșorăm pe telefon înainte de upload (pătrat, max 256 px, JPEG),
+// Poza de profil: după încadrare (AvatarCropper) o micșorăm pe telefon înainte de upload (pătrat, max 256 px, JPEG),
 // ca să fie mică (zeci de KB) și să nu trimitem metadate (EXIF, locația din poză).
 
 export const AVATAR_SIZE = 256
 export const AVATAR_MAX_BYTES = 300 * 1024
 export const AVATAR_TYPE = 'image/jpeg'
 
-/** Decupează centrul pozei într-un pătrat și îl redesenează la AVATAR_SIZE px. Redesenarea pierde EXIF-ul. */
-export async function resizeAvatar(file: Blob): Promise<Blob> {
-  if (!file.type.startsWith('image/')) throw new Error('Alege o imagine.')
-  const bitmap = await createImageBitmap(file)
-  const side = Math.min(bitmap.width, bitmap.height)
+/**
+ * Pătratul ales la încadrare (sx, sy, side în pixeli ai pozei), redesenat la AVATAR_SIZE px.
+ * Redesenarea pierde EXIF-ul (inclusiv locația).
+ */
+export async function cropAvatar(bitmap: ImageBitmap, rect: { sx: number; sy: number; side: number }): Promise<Blob> {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = Math.min(AVATAR_SIZE, side)
+  canvas.width = canvas.height = Math.max(1, Math.round(Math.min(AVATAR_SIZE, rect.side)))
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Nu am putut procesa poza.')
-  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height)
-  bitmap.close()
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(bitmap, rect.sx, rect.sy, rect.side, rect.side, 0, 0, canvas.width, canvas.height)
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, AVATAR_TYPE, 0.85))
   if (!blob) throw new Error('Nu am putut procesa poza.')
   return blob
