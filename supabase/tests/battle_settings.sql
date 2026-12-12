@@ -166,9 +166,9 @@ select pg_temp.expect('helper-ele noi nu sunt accesibile clientului',
    or has_function_privilege('authenticated', 'public.battle_bot_answers(uuid, integer, timestamptz, timestamptz)', 'execute'))::text,
   'false');
 select pg_temp.expect('provocările cu setări sunt accesibile clientului',
-  (has_function_privilege('authenticated', 'public.battle_challenge(uuid, integer, integer)', 'execute')
-   and has_function_privilege('authenticated', 'public.battle_challenge_player(uuid, integer, integer)', 'execute')
-   and not has_function_privilege('anon', 'public.battle_challenge(uuid, integer, integer)', 'execute'))::text,
+  (has_function_privilege('authenticated', 'public.battle_challenge(uuid, integer, integer, text)', 'execute')
+   and has_function_privilege('authenticated', 'public.battle_challenge_player(uuid, integer, integer, text)', 'execute')
+   and not has_function_privilege('anon', 'public.battle_challenge(uuid, integer, integer, text)', 'execute'))::text,
   'true');
 
 \echo 'battle_settings.sql: toate testele au trecut'

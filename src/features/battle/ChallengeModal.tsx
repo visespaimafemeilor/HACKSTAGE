@@ -20,6 +20,7 @@ import { useTeam } from '../team/useTeam'
 import { Avatar } from '../user/Avatar'
 import { useSession } from '../user/session'
 import { PENDING_SECONDS, questionSeconds } from './constants'
+import { battleGame } from './games'
 import { currentFromOpen, loadCurrentBattle, saveCurrentBattle } from './currentBattle'
 import { useOpenBattles } from './liveBattle'
 
@@ -196,7 +197,7 @@ export function ChallengeModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="challenge-title"
-        aria-describedby="challenge-desc"
+        aria-describedby="challenge-desc challenge-game"
         className="w-full max-w-md rounded-[28px] bg-bg p-6 shadow-2xl ring-1 ring-line"
       >
         <div className="flex items-center gap-4">
@@ -215,8 +216,17 @@ export function ChallengeModal({
 
         <p id="challenge-desc" className="mt-4 text-muted">
           {solo ? '' : `${membri(o.size)} · `}
-          {battle.total_q} întrebări de trivia, {questionSeconds(battle)} secunde fiecare.
+          {battle.total_q} întrebări, {questionSeconds(battle)} secunde fiecare.
         </p>
+        <div id="challenge-game" className="mt-3 flex items-center gap-3 rounded-2xl bg-surface px-4 py-3">
+          <span className="text-2xl leading-none" aria-hidden>
+            {battleGame(battle).emoji}
+          </span>
+          <div className="min-w-0">
+            <div className="text-sm text-muted">Jocul</div>
+            <div className="font-semibold">{battleGame(battle).name}</div>
+          </div>
+        </div>
 
         <div className="mt-5" aria-live="off">
           <div className="flex items-baseline justify-between text-sm">

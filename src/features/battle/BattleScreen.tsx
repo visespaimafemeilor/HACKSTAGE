@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { Button, ErrorState, ErrorText, LoadingBlock, Skeleton, Spinner } from '../../components/ui'
 import { Icon } from '../../components/icons'
 import { api } from '../../services/api'
-import type { BattleSettings, FestivalId, Friend, PlayerMarker, Team, TeamMarker } from '../../types'
+import type { BattleGame, BattleSettings, FestivalId, Friend, PlayerMarker, Team, TeamMarker } from '../../types'
 import { useTeam } from '../team/useTeam'
 import { useSession } from '../user/session'
 import { Avatar } from '../user/Avatar'
@@ -24,6 +24,7 @@ import {
 } from './currentBattle'
 import { PENDING_SECONDS, QUESTION_COUNT_OPTIONS, QUESTION_SECONDS_OPTIONS, questionSeconds } from './constants'
 import { DailyLeaderboardLink } from './DailyLeaderboard'
+import { BATTLE_GAMES, DEFAULT_GAME, battleGame } from './games'
 import { Leaderboard } from './Leaderboard'
 import { useBattle } from './useBattle'
 
@@ -113,8 +114,9 @@ function Lobby({
       <header>
         <h1 className="page-title">Battle</h1>
         <p className="mt-2 text-muted">
-          Trivia: un răspuns corect dat repede aduce mai multe puncte decât unul dat în ultima secundă. Runda se
-          încheie când au răspuns toți sau când expiră timpul.
+          Alegi jocul (trivia sau ghicește piesa după emoji) și provoci o echipă sau un jucător. Un răspuns corect
+          dat repede aduce mai multe puncte decât unul dat în ultima secundă. Runda se încheie când au răspuns toți
+          sau când expiră timpul.
         </p>
       </header>
 
@@ -174,7 +176,7 @@ function Lobby({
   )
 }
 
-/** Cine provoacă alege câte întrebări are battle-ul și câte secunde are fiecare. */
+/** Cine provoacă alege jocul, câte întrebări are battle-ul și câte secunde are fiecare. */
 function SettingsPicker({ value, onChange }: { value: BattleSettings; onChange: (s: BattleSettings) => void }) {
   return (
     <section aria-label="Setările provocării" className="flex flex-col gap-4 rounded-[22px] bg-surface p-5">
@@ -182,6 +184,7 @@ function SettingsPicker({ value, onChange }: { value: BattleSettings; onChange: 
         <h2 className="text-lg font-semibold">Setările provocării</h2>
         <p className="mt-1 text-sm text-muted">Le alegi tu, cel care provoacă. Adversarul le vede înainte să accepte.</p>
       </div>
+      <GamePicker value={value.game ?? DEFAULT_GAME} onChange={(game) => onChange({ ...value, game })} />
       <Segmented
         label="Întrebări"
         options={QUESTION_COUNT_OPTIONS}
@@ -197,6 +200,38 @@ function SettingsPicker({ value, onChange }: { value: BattleSettings; onChange: 
         onChange={(seconds) => onChange({ ...value, seconds })}
       />
     </section>
+  )
+}
+
+/** Jocul battle-ului: câte un card pe joc, cu numele și ce faci în el. */
+function GamePicker({ value, onChange }: { value: BattleGame; onChange: (g: BattleGame) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Jocul" className="flex flex-col gap-2">
+      <span className="text-sm text-muted">Jocul</span>
+      <div className="grid grid-cols-2 gap-2">
+        {BATTLE_GAMES.map((g) => {
+          const on = value === g.id
+          return (
+            <button
+              key={g.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={g.name}
+              aria-description={g.description}
+              onClick={() => onChange(g.id)}
+              className={`flex min-h-24 flex-col items-start gap-1 rounded-2xl p-3 text-left transition-colors ${on ? 'bg-accent text-on-accent' : 'bg-bg text-fg hover:bg-surface-2'}`}
+            >
+              <span className="text-2xl leading-none" aria-hidden>
+                {g.emoji}
+              </span>
+              <span className="font-semibold">{g.label}</span>
+              <span className={`text-xs leading-snug ${on ? 'text-on-accent/80' : 'text-muted'}`}>{g.description}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -469,6 +504,7 @@ function SoloLobby({ minor, busy, onChallenge }: { minor: boolean; busy: string 
 
 function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: string; current: CurrentBattle; onClose: () => void }) {
   const { battle, phase, secondsLeft, now, question, seen, choices, answer, error } = useBattle(current.battleId)
+  const game = battleGame(battle)
   const opp = current.opponent
 
   if (!battle) {
@@ -499,6 +535,9 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
           <Spinner className="h-8 w-8 text-accent-ink" />
           <h2 className="text-2xl font-semibold">Provocare trimisă</h2>
           <p className="text-muted">Așteptăm ca {oppTitle} să accepte…</p>
+          <p className="text-sm text-muted">
+            {game.emoji} {game.name} · {battle.total_q} întrebări
+          </p>
         </Centered>
       )}
 
@@ -530,7 +569,7 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
         <section className="flex flex-col gap-4">
           <div className="flex items-center justify-between text-sm text-muted">
             <span>
-              Întrebarea {question.idx + 1} din {battle.total_q}
+              {game.id === 'trivia' ? 'Întrebarea' : game.name} · {question.idx + 1} din {battle.total_q}
             </span>
             <span className={`font-semibold tabular-nums ${secondsLeft <= 5 ? 'text-danger' : 'text-fg'}`}>
               {secondsLeft} s<span className="sr-only"> rămase</span>
@@ -542,7 +581,7 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
               style={{ width: `${(secondsLeft / questionSeconds(battle)) * 100}%` }}
             />
           </div>
-          <h2 className="text-2xl font-semibold leading-snug">{question.text}</h2>
+          <QuestionText game={game.id} text={question.text} />
           <div className="flex flex-col gap-2">
             {question.options.map((o, i) => {
               const picked = choices[question.idx]
@@ -583,6 +622,7 @@ function BattleRun({ me, mySideId, current, onClose }: { me: Side; mySideId: str
           question={seen[battle.last_reveal.idx]}
           correct={battle.last_reveal.correct}
           picked={choices[battle.last_reveal.idx]}
+          game={game.id}
           footer={`Următoarea întrebare în ${secondsLeft} s`}
         />
       )}
@@ -638,11 +678,13 @@ function Reveal({
   question,
   correct,
   picked,
+  game,
   footer,
 }: {
   question?: { text: string; options: string[] }
   correct: number
   picked?: number
+  game: BattleGame
   footer: string
 }) {
   const verdict = picked === undefined ? 'N-ai răspuns la timp' : picked === correct ? 'Corect' : 'Greșit'
@@ -655,7 +697,13 @@ function Reveal({
       </h2>
       {question && (
         <>
-          <p className="text-center text-muted">{question.text}</p>
+          {game === 'emoji' ? (
+            <p className="text-center text-4xl tracking-widest" aria-label={`Emoji: ${question.text}`}>
+              {question.text}
+            </p>
+          ) : (
+            <p className="text-center text-muted">{question.text}</p>
+          )}
           <div className="flex flex-col gap-2">
             {question.options.map((o, i) => (
               <div
@@ -733,4 +781,17 @@ function Result({
 
 function Centered({ children }: { children: ReactNode }) {
   return <section className="flex flex-col items-center gap-3 py-6 text-center">{children}</section>
+}
+
+/** Textul întrebării: la emoji, rândul de emoji mare, centrat, cu întrebarea deasupra. */
+function QuestionText({ game, text }: { game: BattleGame; text: string }) {
+  if (game !== 'emoji') return <h2 className="text-2xl font-semibold leading-snug">{text}</h2>
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-[22px] bg-surface px-4 py-6">
+      <h2 className="text-lg font-semibold text-muted">{battleGame(game).prompt}</h2>
+      <p className="text-center text-5xl leading-tight tracking-widest" aria-label={`Emoji: ${text}`}>
+        {text}
+      </p>
+    </div>
+  )
 }

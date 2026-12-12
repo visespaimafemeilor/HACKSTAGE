@@ -78,6 +78,6 @@ select pg_temp.expect('14–15: nici între prieteni nu există 1 vs 1', pg_temp
 select pg_temp.expect('ghost-ul își poate provoca prietena', pg_temp.challenge('d2', 'd1'), 'OK');
 select pg_temp.expect('cât timp sunt în battle, Ana nu mai poate fi provocată', pg_temp.challenge('d3', 'd1'), 'BAD_INPUT');
 select pg_temp.expect('anonimul nu are acces',
-  has_function_privilege('anon', 'public.battle_challenge_player(uuid, integer, integer)', 'execute')::text, 'false');
+  has_function_privilege('anon', 'public.battle_challenge_player(uuid, integer, integer, text)', 'execute')::text, 'false');
 
 rollback;

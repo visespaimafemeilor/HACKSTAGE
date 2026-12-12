@@ -6,6 +6,7 @@ import { api } from '../../services/api'
 import { load, save } from '../../services/mock-utils'
 import type { BattleMode, BattleSettings, OpenBattle, PlayerMarker } from '../../types'
 import { DEFAULT_SETTINGS, QUESTION_COUNT_OPTIONS, QUESTION_SECONDS_OPTIONS } from './constants'
+import { DEFAULT_GAME, isBattleGame } from './games'
 
 export const CURRENT_KEY = 'qu.currentBattle'
 const SETTINGS_KEY = 'qu.battleSettings'
@@ -15,7 +16,8 @@ export function loadBattleSettings(): BattleSettings {
   const s = load<Partial<BattleSettings> | null>(SETTINGS_KEY, null)
   const total = (QUESTION_COUNT_OPTIONS as readonly number[]).includes(s?.total ?? -1) ? s!.total! : DEFAULT_SETTINGS.total
   const seconds = (QUESTION_SECONDS_OPTIONS as readonly number[]).includes(s?.seconds ?? -1) ? s!.seconds! : DEFAULT_SETTINGS.seconds
-  return { total, seconds }
+  const game = s && isBattleGame(s.game) ? s.game : DEFAULT_GAME
+  return { total, seconds, game }
 }
 
 export function saveBattleSettings(s: BattleSettings) {

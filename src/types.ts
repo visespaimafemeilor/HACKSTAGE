@@ -272,12 +272,24 @@ export interface Battle {
   last_reveal: { idx: number; correct: number } | null
   /** lipsă = 'team' (battle-urile vechi) */
   mode?: BattleMode
+  /** jocul ales de cine a provocat; lipsă = 'trivia' (battle-urile vechi) */
+  game?: BattleGame
 }
 
-/** Ce alege cine provoacă: numărul de întrebări (3–10) și secundele pe întrebare (5–30). */
+/**
+ * Jocul unui battle, ales de cine provoacă. Toate au întrebări cu 4 variante, aceleași puncte și același timp:
+ *   - 'trivia': întrebări despre artiști și festival (implicit, ca battle-urile vechi);
+ *   - 'emoji': „Ghicește piesa după emoji” — întrebarea e un rând de emoji, variantele sunt piese.
+ * Un joc nou se adaugă aici, în BATTLE_GAMES (src/features/battle/games.ts) și în public.battle_games.
+ */
+export type BattleGame = 'trivia' | 'emoji'
+
+/** Ce alege cine provoacă: jocul, numărul de întrebări (3–10) și secundele pe întrebare (5–30). */
 export interface BattleSettings {
   total: number
   seconds: number
+  /** lipsă = 'trivia' */
+  game?: BattleGame
 }
 
 /** Cine e de partea cealaltă a unui battle: o echipă (nume, culoare, câți membri) sau un jucător (1 vs 1). */

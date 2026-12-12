@@ -74,11 +74,47 @@ describe('setările provocării', () => {
   })
 
   it('ultimele setări alese se țin minte; valorile necunoscute revin la implicit', () => {
-    expect(settings.loadBattleSettings()).toEqual({ total: 5, seconds: 15 })
-    settings.saveBattleSettings({ total: 7, seconds: 30 })
-    expect(settings.loadBattleSettings()).toEqual({ total: 7, seconds: 30 })
-    store.set('qu.battleSettings', JSON.stringify({ total: 99, seconds: 1 }))
-    expect(settings.loadBattleSettings()).toEqual({ total: 5, seconds: 15 })
+    expect(settings.loadBattleSettings()).toEqual({ total: 5, seconds: 15, game: 'trivia' })
+    settings.saveBattleSettings({ total: 7, seconds: 30, game: 'emoji' })
+    expect(settings.loadBattleSettings()).toEqual({ total: 7, seconds: 30, game: 'emoji' })
+    store.set('qu.battleSettings', JSON.stringify({ total: 99, seconds: 1, game: 'sah' }))
+    expect(settings.loadBattleSettings()).toEqual({ total: 5, seconds: 15, game: 'trivia' })
+    // setările salvate înainte să existe jocurile
+    store.set('qu.battleSettings', JSON.stringify({ total: 3, seconds: 10 }))
+    expect(settings.loadBattleSettings()).toEqual({ total: 3, seconds: 10, game: 'trivia' })
+  })
+})
+
+describe('jocul ales la provocare', () => {
+  it('fără joc: trivia; la emoji, întrebările sunt rânduri de emoji cu piese ca variante', async () => {
+    const t = (await otherTeam()).team_id
+    const trivia = await mock.battleMock.challenge(t)
+    expect(trivia.game).toBe('trivia')
+    store.delete('qu.battles')
+
+    const b = await mock.battleMock.challenge(t, { total: 10, seconds: 15, game: 'emoji' })
+    expect(b.game).toBe('emoji')
+    expect((await mock.battleMock.getBattle(b.id)).game).toBe('emoji')
+  })
+
+  it('provocarea primită (pe echipe și 1 vs 1) arată jocul și dă întrebări din el', async () => {
+    for (const mode of ['team', 'solo'] as const) {
+      store.delete('qu.battles')
+      const sim = await mock.simulateIncomingChallenge(mode, 'emoji')
+      expect([sim.mode, sim.game]).toEqual([mode, 'emoji'])
+      expect((await mock.battleMock.getIncomingChallenges())[0].game).toBe('emoji')
+      await mock.battleMock.respond(sim.id, true)
+      const q = await mock.battleMock.getQuestion(sim.id)
+      // emoji, fără litere: fiecare variantă e „Piesă · Artist”
+      expect(q.text).not.toMatch(/[a-zA-ZăâîșțĂÂÎȘȚ]/)
+      expect(q.options.every((o) => o.includes(' · '))).toBe(true)
+    }
+  })
+
+  it('un joc necunoscut: BAD_INPUT', async () => {
+    const t = (await otherTeam()).team_id
+    // @ts-expect-error jocul nu există
+    await expect(mock.battleMock.challenge(t, { total: 5, seconds: 15, game: 'sah' })).rejects.toMatchObject({ code: 'BAD_INPUT' })
   })
 })
 
