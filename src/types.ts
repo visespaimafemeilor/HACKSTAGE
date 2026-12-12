@@ -250,6 +250,9 @@ export type BattleStatus = 'pending' | 'active' | 'finished' | 'declined'
 /** 'team' = echipă contra echipă; 'solo' = 1 vs 1, iar team_a / team_b / winner sunt id-uri de jucători. */
 export type BattleMode = 'team' | 'solo'
 
+/** Jocul din battle: 'quiz' = trivia (implicit); 'face' = „Ghicește artistul” după o poză decupată. */
+export type BattleGame = 'quiz' | 'face'
+
 export interface Battle {
   id: string
   team_a: string
@@ -266,12 +269,16 @@ export interface Battle {
   last_reveal: { idx: number; correct: number } | null
   /** lipsă = 'team' (battle-urile vechi) */
   mode?: BattleMode
+  /** lipsă = 'quiz' (battle-urile vechi) */
+  game?: BattleGame
 }
 
 /** Ce alege cine provoacă: numărul de întrebări (3–10) și secundele pe întrebare (5–30). */
 export interface BattleSettings {
   total: number
   seconds: number
+  /** lipsă = 'quiz' */
+  game?: BattleGame
 }
 
 /** Cine e de partea cealaltă a unui battle: o echipă (nume, culoare, câți membri) sau un jucător (1 vs 1). */
@@ -328,13 +335,19 @@ export interface LiveBattleSummary {
   total_q: number
   a: LeaderboardEntry
   b: LeaderboardEntry
+  /** lipsă = 'quiz' */
+  game?: BattleGame
 }
 
 /** Întrebarea curentă, fără câmpul correct. */
 export interface BattleQuestion {
   idx: number
+  /** lipsă = 'quiz' */
+  kind?: BattleGame
   text: string
   options: string[]
+  /** doar la 'face': URL-ul pozei decupate (fișier separat, numit după id-ul întrebării) */
+  image?: string | null
   ends_at: string
 }
 

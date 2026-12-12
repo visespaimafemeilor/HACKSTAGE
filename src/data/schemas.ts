@@ -51,13 +51,35 @@ export const PoiSchema = z.object({
 
 export const ArtistSchema = z.object({ id: slug, name: z.string().min(1) });
 
-export const QuestionSchema = z.object({
-  id: z.string().min(1),
-  text: z.string().min(1),
-  options: z.array(z.string().min(1)).length(4),
-  correct: z.number().int().min(0).max(3),
-  artist_id: slug.optional(),
-});
+/** 'quiz' = întrebare de trivia (implicit); 'face' = „Ghicește artistul” după o poză decupată. */
+export const QuestionKindSchema = z.enum(['quiz', 'face']);
+
+/**
+ * Calea pozei decupate în bucket-ul artist-faces: „<festival>/<id întrebare>.webp” (ex. nibiru/f001.webp).
+ * Numele fișierului e id-ul întrebării, niciodată numele artistului.
+ */
+export const FaceImagePathSchema = z.string().regex(/^[a-z0-9-]+\/[a-z]{0,2}[0-9]+\.webp$/, 'poza e <festival>/<id>.webp');
+
+export const QuestionSchema = z
+  .object({
+    id: z.string().min(1),
+    /** lipsă = 'quiz', deci întrebările de trivia de acum rămân valide așa cum sunt */
+    kind: QuestionKindSchema.default('quiz'),
+    text: z.string().min(1),
+    options: z.array(z.string().min(1)).length(4),
+    correct: z.number().int().min(0).max(3),
+    artist_id: slug.optional(),
+    /** doar la 'face': calea pozei decupate în Storage (bucket artist-faces) */
+    image: FaceImagePathSchema.optional(),
+  })
+  .superRefine((q, ctx) => {
+    if (q.kind === 'face') {
+      if (!q.image) ctx.addIssue({ code: 'custom', path: ['image'], message: 'o întrebare cu poză are nevoie de image' });
+      if (!q.artist_id) ctx.addIssue({ code: 'custom', path: ['artist_id'], message: 'artist_id e răspunsul corect la o întrebare cu poză' });
+    } else if (q.image) {
+      ctx.addIssue({ code: 'custom', path: ['image'], message: 'doar întrebările cu poză (kind: face) au image' });
+    }
+  });
 
 /** Scenele, programul pe zile și publicul așteptat (lineup.json). `day` = ziua festivalului, de la 1. */
 export const StageSchema = z.object({
@@ -86,6 +108,7 @@ export type Queue = z.infer<typeof QueueSchema>;
 export type PoiCategory = z.infer<typeof PoiCategorySchema>;
 export type Poi = z.infer<typeof PoiSchema>;
 export type Artist = z.infer<typeof ArtistSchema>;
+export type QuestionKind = z.infer<typeof QuestionKindSchema>;
 export type Question = z.infer<typeof QuestionSchema>;
 export type Stage = z.infer<typeof StageSchema>;
 export type Lineup = z.infer<typeof LineupSchema>;

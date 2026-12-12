@@ -12,6 +12,17 @@ import { serverClockOffset } from '../../lib/supabase'
 import { api } from '../../services/api'
 import type { BattleQuestion } from '../../types'
 import { questionSeconds } from './constants'
+
+/**
+ * Preîncarcă poza unei întrebări „Ghicește artistul”. Întrebarea vine în cele 3 s de intro / reveal dinaintea
+ * rundei ei, deci poza următoare se descarcă cât încă se vede rezultatul celei de acum. Doar poza
+ * întrebării curente: serverul nu spune dinainte care sunt următoarele.
+ */
+function preloadImage(url: string) {
+  const img = new Image()
+  img.decoding = 'async'
+  img.src = url
+}
 import { newerBattle, useLiveBattle } from './liveBattle'
 
 export type BattlePhase = 'waiting' | 'declined' | 'intro' | 'question' | 'reveal' | 'result'
@@ -66,6 +77,7 @@ export function useBattle(battleId: string) {
       .getQuestion(battleId)
       .then((q) => {
         if (!alive) return
+        if (q.image) preloadImage(q.image)
         setQuestion(q)
         setSeen((s) => ({ ...s, [q.idx]: q }))
       })

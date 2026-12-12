@@ -13,6 +13,13 @@ export default defineConfig({
       // întrerupem un battle. Cu „prompt”, versiunile vechi rămâneau blocate: nu știau să-l lase să intre.
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
+      workbox: {
+        // Pozele de la „Ghicește artistul” NU intră în precache: s-ar descărca toate la instalare (și s-ar
+        // vedea dinainte). Le încarcă battle-ul, câte una, de pe Storage (bucket artist-faces; în mock din
+        // public/artist-faces/). globPatterns e cel implicit, scris explicit; globIgnores le exclude oricum.
+        globPatterns: ['**/*.{js,wasm,css,html}'],
+        globIgnores: ['**/artist-faces/**', '**/*.webp'],
+      },
       manifest: {
         name: 'QueueUp',
         short_name: 'QueueUp',

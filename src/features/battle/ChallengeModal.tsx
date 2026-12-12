@@ -19,7 +19,7 @@ import Toast, { type ToastMsg } from '../map/components/Toast'
 import { useTeam } from '../team/useTeam'
 import { Avatar } from '../user/Avatar'
 import { useSession } from '../user/session'
-import { PENDING_SECONDS, questionSeconds } from './constants'
+import { PENDING_SECONDS, battleGame, questionSeconds } from './constants'
 import { currentFromOpen, loadCurrentBattle, saveCurrentBattle } from './currentBattle'
 import { useOpenBattles } from './liveBattle'
 
@@ -215,7 +215,9 @@ export function ChallengeModal({
 
         <p id="challenge-desc" className="mt-4 text-muted">
           {solo ? '' : `${membri(o.size)} · `}
-          {battle.total_q} întrebări de trivia, {questionSeconds(battle)} secunde fiecare.
+          {battleGame(battle) === 'face'
+            ? `Ghicește artistul: ${battle.total_q} poze, ${questionSeconds(battle)} secunde fiecare.`
+            : `${battle.total_q} întrebări de trivia, ${questionSeconds(battle)} secunde fiecare.`}
         </p>
 
         <div className="mt-5" aria-live="off">

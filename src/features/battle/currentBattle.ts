@@ -4,11 +4,12 @@
 import { serverClockOffset } from '../../lib/supabase'
 import { api } from '../../services/api'
 import { load, save } from '../../services/mock-utils'
-import type { BattleMode, BattleSettings, OpenBattle, PlayerMarker } from '../../types'
-import { DEFAULT_SETTINGS, QUESTION_COUNT_OPTIONS, QUESTION_SECONDS_OPTIONS } from './constants'
+import type { BattleGame, BattleMode, BattleSettings, OpenBattle, PlayerMarker } from '../../types'
+import { DEFAULT_GAME, DEFAULT_SETTINGS, GAME_OPTIONS, QUESTION_COUNT_OPTIONS, QUESTION_SECONDS_OPTIONS } from './constants'
 
 export const CURRENT_KEY = 'qu.currentBattle'
 const SETTINGS_KEY = 'qu.battleSettings'
+const GAME_KEY = 'qu.battleGame'
 
 /** Ultimele setări alese pentru provocări (numărul de întrebări, secundele), ca să nu le alegi de fiecare dată. */
 export function loadBattleSettings(): BattleSettings {
@@ -19,7 +20,18 @@ export function loadBattleSettings(): BattleSettings {
 }
 
 export function saveBattleSettings(s: BattleSettings) {
-  save(SETTINGS_KEY, s)
+  save(SETTINGS_KEY, { total: s.total, seconds: s.seconds })
+  if (s.game) saveBattleGame(s.game)
+}
+
+/** Ultimul joc ales (Quiz / Poze), ținut separat de numărul de întrebări și secunde. Implicit quiz. */
+export function loadBattleGame(): BattleGame {
+  const g = load<string | null>(GAME_KEY, null)
+  return (GAME_OPTIONS as readonly string[]).includes(g ?? '') ? (g as BattleGame) : DEFAULT_GAME
+}
+
+export function saveBattleGame(g: BattleGame) {
+  save(GAME_KEY, g)
 }
 
 /** Cine e de partea cealaltă: o echipă sau un jucător (1 vs 1). */
@@ -71,7 +83,10 @@ export function currentFromOpen(b: OpenBattle): CurrentBattle {
 }
 
 /** 1 vs 1: trimite provocarea (cu ultimele setări alese) și o face battle-ul curent (ecranul Battle o deschide). */
-export async function startSoloBattle(p: PlayerMarker, settings: BattleSettings = loadBattleSettings()): Promise<CurrentBattle> {
+export async function startSoloBattle(
+  p: PlayerMarker,
+  settings: BattleSettings = { ...loadBattleSettings(), game: loadBattleGame() },
+): Promise<CurrentBattle> {
   const battle = await api.challengePlayer(p.user_id, settings)
   const c: CurrentBattle = {
     battleId: battle.id,

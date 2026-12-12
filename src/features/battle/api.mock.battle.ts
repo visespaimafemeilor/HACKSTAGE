@@ -8,14 +8,15 @@ import { uuid } from '../../lib/uuid'
 //   - nextQuestion e idempotent: avansează doar dacă a trecut q_ends_at sau au răspuns toți oamenii
 //     (în mock singurul om ești tu; colegii și adversarii sunt boți), deci oricâte apeluri simultane
 //     produc un singur avans;
-//   - cine provoacă alege numărul de întrebări și secundele pe întrebare (implicit 5 × 15);
+//   - cine provoacă alege numărul de întrebări și secundele pe întrebare (implicit 5 × 15) și jocul:
+//     quiz (implicit) sau „Ghicește artistul” (face), cu pozele din public/artist-faces (placeholdere);
 //   - scorul unei runde: 500 + 500 × (timp rămas / q_seconds) pentru un răspuns corect, iar scorul
 //     echipei = suma / numărul de membri (o echipă de 6 nu are avantaj față de una de 3).
 
 import { emitMockChange } from '../../lib/realtime'
 import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
-import { ApiError, type Battle, type BattleMode, type BattleSettings, type BattleOpponent, type DailyLeaderboardEntry, type LeaderboardEntry, type LiveBattleSummary, type OpenBattle, type Team } from '../../types'
+import { ApiError, type Battle, type BattleGame, type BattleMode, type BattleSettings, type BattleOpponent, type DailyLeaderboardEntry, type LeaderboardEntry, type LiveBattleSummary, type OpenBattle, type Team } from '../../types'
 import { mapMock, publicTeams } from '../map/api.mock.map'
 import { addTeamScore } from '../team/api.mock.team'
 import { currentProfile } from '../user/api.mock.user'
@@ -28,11 +29,13 @@ import {
   PENDING_SECONDS,
   REVEAL_SECONDS,
   TOTAL_QUESTIONS,
+  battleGame,
   questionSeconds,
 } from './constants'
 import { festivalDay } from './festivalDay'
 import { z } from 'zod'
 import nibiruQuestions from '../../data/festivals/nibiru/questions.json'
+import nibiruFaceQuestions from '../../data/festivals/nibiru/face-questions.json'
 import { QuestionSchema } from '../../data/schemas'
 import { QUESTIONS, type MockQuestion } from './data/questions'
 
@@ -60,9 +63,22 @@ const BATTLES_KEY = 'qu.battles'
  * fără set încă rămân cele provizorii din data/questions.ts.
  */
 const QUESTION_BANKS: Record<string, MockQuestion[]> = { nibiru: z.array(QuestionSchema).parse(nibiruQuestions) }
-function questionBank(festivalId: string | undefined): MockQuestion[] {
+
+/** O întrebare „Ghicește artistul”: `image` = calea în bucket-ul artist-faces (ex. nibiru/f001.webp). */
+type FaceQuestion = MockQuestion & { image?: string }
+/** Întrebările cu poze, pe festival (face-questions.json). Fără set: battle-ul cu poze nu poate porni. */
+const FACE_BANKS: Record<string, FaceQuestion[]> = { nibiru: z.array(QuestionSchema).parse(nibiruFaceQuestions) }
+
+function questionBank(festivalId: string | undefined, game: BattleGame = 'quiz'): FaceQuestion[] {
+  if (game === 'face') return (festivalId && FACE_BANKS[festivalId]) || []
   return (festivalId && QUESTION_BANKS[festivalId]) || QUESTIONS
 }
+
+/**
+ * URL-ul pozei în mock: placeholderele din public/artist-faces/ (aceeași cale ca în bucket). Nu intră în
+ * bundle (nu se importă) și nici în precache-ul PWA (vite.config.ts → workbox.globIgnores).
+ */
+const faceUrl = (path: string) => `${import.meta.env?.BASE_URL ?? '/'}artist-faces/${path}`
 
 /** Clasamentul zilei: primii 50, plus rândul tău dacă ești mai jos (ca pe server). */
 const DAILY_TOP = 50
@@ -81,7 +97,7 @@ const BOT_ACCURACY_MINE = 0.6
 const BOT_ACCURACY_OPPONENT = 0.55
 
 interface StoredBattle extends Battle {
-  festival_id?: string // ce set de întrebări folosește
+  festival_id?: string // ce set de întrebări folosește (game: quiz sau poze; lipsă = quiz)
   age_group?: string // grupa (pentru proiector)
   my_team?: { name: string; color: string } // echipa mea, la battle-urile pe echipe (pentru proiector)
   questions: number[] // indici în setul festivalului
@@ -128,8 +144,9 @@ function botPoints(key: string, accuracy: number, roundEnd: number, secs: number
 }
 
 /** Setările alese la provocare, verificate ca battle_check_settings de pe server. */
-function checkSettings(s: BattleSettings | undefined): BattleSettings {
-  const out = { ...DEFAULT_SETTINGS, ...s }
+function checkSettings(s: BattleSettings | undefined): BattleSettings & { game: BattleGame } {
+  const out = { ...DEFAULT_SETTINGS, ...s, game: s?.game ?? 'quiz' }
+  if (out.game !== 'quiz' && out.game !== 'face') throw new ApiError('BAD_INPUT', 'Alege Quiz sau Poze.')
   if (!Number.isInteger(out.total) || out.total < MIN_QUESTIONS || out.total > MAX_QUESTIONS) {
     throw new ApiError('BAD_INPUT', `Alege între ${MIN_QUESTIONS} și ${MAX_QUESTIONS} întrebări.`)
   }
@@ -161,7 +178,7 @@ function toPublic(b: StoredBattle): Battle {
   const { id, team_a, team_b, status, current_q, total_q, q_ends_at, score_a, score_b, winner, last_reveal } = b
   return {
     id, team_a, team_b, status, current_q, total_q, q_seconds: questionSeconds(b), q_ends_at,
-    score_a, score_b, winner, last_reveal, mode: b.mode ?? 'team',
+    score_a, score_b, winner, last_reveal, mode: b.mode ?? 'team', game: battleGame(b),
   }
 }
 
@@ -199,7 +216,7 @@ function getBattle(battleId: string): StoredBattle {
 /** Punctează runda curentă pentru ambele echipe. `cut` = când s-a încheiat de fapt runda. */
 function scoreRound(b: StoredBattle, roundEnd: number, cut: number) {
   const secs = questionSeconds(b)
-  const q = questionBank(b.festival_id)[b.questions[b.current_q]]
+  const q = questionBank(b.festival_id, battleGame(b))[b.questions[b.current_q]]
   const mine = b.answers[b.current_q]
   const myPoints = mine ? pointsFor(mine.choice === q.correct, mine.at, roundEnd, secs) : 0
   if (mine) {
@@ -286,12 +303,24 @@ function pickQuestions(bank: MockQuestion[], total: number): number[] {
   return out
 }
 
+/** Întrebările unui battle nou, după joc; BAD_INPUT dacă nu sunt destule (ca battle_pick_rounds). */
+function pickFor(festivalId: string | undefined, game: BattleGame, total: number): number[] {
+  const picked = pickQuestions(questionBank(festivalId, game), total)
+  if (picked.length < total) {
+    throw new ApiError(
+      'BAD_INPUT',
+      game === 'face' ? 'Nu sunt destule poze pentru atâtea întrebări. Alege mai puține.' : 'Nu sunt destule întrebări pentru un battle.',
+    )
+  }
+  return picked
+}
+
 // ── implementarea contractului ───────────────────────────────────────────
 
 export const battleMock: BattleApi = {
   async challenge(teamId: string, settings?: BattleSettings) {
     await delay(300)
-    const { total, seconds } = checkSettings(settings)
+    const { total, seconds, game } = checkSettings(settings)
     const team = myTeam()
     if (!team) throw new ApiError('FORBIDDEN', 'Ai nevoie de o echipă ca să provoci pe cineva.')
     if (teamId === team.id) throw new ApiError('BAD_INPUT', 'Nu-ți poți provoca propria echipă.')
@@ -304,11 +333,13 @@ export const battleMock: BattleApi = {
     if (busy(mySideIds())) {
       throw new ApiError('BAD_INPUT', 'Ești deja într-un battle în desfășurare.')
     }
+    const questions = pickFor(currentProfile()?.festival_id, game, total)
 
     const battle: StoredBattle = {
       id: uuid(),
       team_a: team.id,
       team_b: opponent.team_id,
+      game,
       status: 'pending',
       current_q: 0,
       total_q: total,
@@ -321,7 +352,7 @@ export const battleMock: BattleApi = {
       festival_id: currentProfile()?.festival_id,
       age_group: team.age_group,
       my_team: { name: team.name, color: team.color },
-      questions: pickQuestions(questionBank(currentProfile()?.festival_id), total),
+      questions,
       accept_at: Date.now() + ACCEPT_AFTER_MS,
       created_at: Date.now(),
       opp: { id: opponent.team_id, name: opponent.name, color: opponent.color, size: opponent.size, avatar_url: null },
@@ -341,7 +372,7 @@ export const battleMock: BattleApi = {
 
   async challengePlayer(userId: string, settings?: BattleSettings) {
     await delay(300)
-    const { total, seconds } = checkSettings(settings)
+    const { total, seconds, game } = checkSettings(settings)
     const me = currentProfile()
     if (!me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
     if (userId === me.id) throw new ApiError('BAD_INPUT', 'Nu te poți provoca pe tine.')
@@ -352,12 +383,14 @@ export const battleMock: BattleApi = {
     if (!opponent) throw new ApiError('FORBIDDEN', 'Poți provoca doar jucători din festivalul și grupa ta de vârstă.')
 
     if (busy(mySideIds())) throw new ApiError('BAD_INPUT', 'Ești deja într-un battle în desfășurare.')
+    const questions = pickFor(me.festival_id, game, total)
 
     const battle: StoredBattle = {
       id: uuid(),
       team_a: me.id,
       team_b: opponent.user_id,
       mode: 'solo',
+      game,
       status: 'pending',
       current_q: 0,
       total_q: total,
@@ -368,7 +401,7 @@ export const battleMock: BattleApi = {
       winner: null,
       last_reveal: null,
       festival_id: me.festival_id,
-      questions: pickQuestions(questionBank(me.festival_id), total),
+      questions,
       accept_at: Date.now() + ACCEPT_AFTER_MS,
       created_at: Date.now(),
       opp: { id: opponent.user_id, name: opponent.name, color: SOLO_OPP_COLOR, size: 1, avatar_url: opponent.avatar_url },
@@ -409,9 +442,17 @@ export const battleMock: BattleApi = {
     const b = getBattle(battleId)
     advance(b)
     if (b.status !== 'active' || !b.q_ends_at) throw new ApiError('BAD_INPUT', 'Battle-ul nu e în desfășurare.')
-    const q = questionBank(b.festival_id)[b.questions[b.current_q]]
-    // fără câmpul `correct`
-    return { idx: b.current_q, text: q.text, options: [...q.options], ends_at: b.q_ends_at }
+    const game = battleGame(b)
+    const q = questionBank(b.festival_id, game)[b.questions[b.current_q]]
+    // fără câmpul `correct` (și, la poze, doar calea pozei, fără artist_id)
+    return {
+      idx: b.current_q,
+      kind: game,
+      text: q.text,
+      options: [...q.options],
+      image: game === 'face' && q.image ? faceUrl(q.image) : null,
+      ends_at: b.q_ends_at,
+    }
   },
 
   async submitAnswer(battleId: string, idx: number, choice: number) {
@@ -561,6 +602,7 @@ export const battleMock: BattleApi = {
         total_q: b.total_q,
         a: { ...a, score: b.score_a },
         b: { ...bb, score: b.score_b },
+        game: battleGame(b),
       })
     }
     return out
@@ -573,9 +615,9 @@ export const battleMock: BattleApi = {
  * O echipă de boți (sau, la 1 vs 1, un jucător bot) din grupa ta te provoacă. Pe Supabase asta vine de
  * la un alt telefon; în mock nu există altcineva, așa că o pornim de aici ca fluxul ChallengeModal
  * (accept / refuz / expirare) să se poată testa fără backend.
- * Din consolă: `__quMock.challenge()` sau `__quMock.challenge('solo')`.
+ * Din consolă: `__quMock.challenge()`, `__quMock.challenge('solo')` sau, cu poze, `__quMock.challenge('team', 'face')`.
  */
-export async function simulateIncomingChallenge(mode: BattleMode = 'team'): Promise<OpenBattle> {
+export async function simulateIncomingChallenge(mode: BattleMode = 'team', game: BattleGame = 'quiz'): Promise<OpenBattle> {
   const me = currentProfile()
   if (!me) throw new ApiError('UNAUTHENTICATED', 'Nu ești autentificat.')
   const team = myTeam()
@@ -598,6 +640,7 @@ export async function simulateIncomingChallenge(mode: BattleMode = 'team'): Prom
     team_a: opp.id,
     team_b: mode === 'team' ? team!.id : me.id,
     mode,
+    game,
     status: 'pending',
     current_q: 0,
     total_q: DEFAULT_SETTINGS.total,
@@ -610,7 +653,7 @@ export async function simulateIncomingChallenge(mode: BattleMode = 'team'): Prom
     festival_id: me.festival_id,
     age_group: me.age_group,
     my_team: mode === 'team' ? { name: team!.name, color: team!.color } : undefined,
-    questions: pickQuestions(questionBank(me.festival_id), DEFAULT_SETTINGS.total),
+    questions: pickFor(me.festival_id, game, DEFAULT_SETTINGS.total),
     accept_at: NEVER,
     created_at: Date.now(),
     opp,
