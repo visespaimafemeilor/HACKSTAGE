@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { Button, ErrorState, ErrorText, LoadingBlock, Skeleton, Spinner } from '../../components/ui'
 import { Icon } from '../../components/icons'
 import { api } from '../../services/api'
-import type { BattleSettings, FestivalId, PlayerMarker, Team, TeamMarker } from '../../types'
+import type { BattleSettings, FestivalId, Friend, PlayerMarker, Team, TeamMarker } from '../../types'
 import { useTeam } from '../team/useTeam'
 import { useSession } from '../user/session'
 import { Avatar } from '../user/Avatar'
@@ -18,6 +18,7 @@ import {
   saveBattleSettings,
   saveCurrentBattle,
   startSoloBattle,
+  type SoloOpponent,
   type CurrentBattle,
   type Opponent,
 } from './currentBattle'
@@ -355,8 +356,10 @@ function OpponentList({
   )
 }
 
-function SoloLobby({ minor, busy, onChallenge }: { minor: boolean; busy: string | null; onChallenge: (p: PlayerMarker) => void }) {
+function SoloLobby({ minor, busy, onChallenge }: { minor: boolean; busy: string | null; onChallenge: (p: SoloOpponent) => void }) {
   const [players, setPlayers] = useState<PlayerMarker[] | null>(null)
+  // prietenii: oriunde ar fi (în echipă, ghost, în afara cozilor), deci nu apar neapărat pe hartă
+  const [friends, setFriends] = useState<Friend[] | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
@@ -371,6 +374,10 @@ function SoloLobby({ minor, busy, onChallenge }: { minor: boolean; busy: string 
         setLoadError(false)
       })
       .catch(() => alive && setLoadError(true))
+    api
+      .getFriends()
+      .then((list) => alive && setFriends(list))
+      .catch(() => alive && setFriends([]))
     return () => {
       alive = false
     }
@@ -384,22 +391,55 @@ function SoloLobby({ minor, busy, onChallenge }: { minor: boolean; busy: string 
     )
   }
 
+  const friendIds = new Set((friends ?? []).map((f) => f.user_id))
+  const strangers = players?.filter((p) => !friendIds.has(p.user_id))
+
   const retry = () => {
     setPlayers(null)
+    setFriends(null)
     setLoadError(false)
     setAttempt((n) => n + 1)
   }
 
   return (
     <>
+      {friends && friends.length > 0 && (
+        <OpponentList
+          title="Prietenii tăi"
+          description="Îi poți provoca oriunde ar fi: în echipă, la altă coadă sau ascunși de pe hartă."
+          loading={false}
+          error={null}
+          empty={null}
+        >
+          {friends.map((f) => (
+            <li key={f.user_id} className="flex min-h-16 items-center gap-3">
+              <Avatar name={f.display_name} size={40} />
+              <div className="min-w-0 flex-1">
+                <div className="display truncate font-semibold">{f.display_name}</div>
+                <div className="text-sm text-muted">Prieten pe QueueUp</div>
+              </div>
+              <Button
+                variant="secondary"
+                className="min-h-11 px-4 py-2"
+                loading={busy === f.user_id}
+                disabled={!!busy}
+                onClick={() => onChallenge({ user_id: f.user_id, name: f.display_name, avatar_url: null })}
+                aria-label={`Provoacă pe ${f.display_name}`}
+              >
+                Provoacă
+              </Button>
+            </li>
+          ))}
+        </OpponentList>
+      )}
       <OpponentList
         title="Jucători solo din grupa ta"
         description="Oameni de la cozi care joacă fără echipă. Nu intră în scorul echipei."
         loading={players === null && !loadError}
         error={loadError ? { title: 'Nu am putut încărca jucătorii.', onRetry: retry } : null}
-        empty={players?.length === 0 ? 'Nu e niciun jucător solo activ acum. Revino peste câteva minute.' : null}
+        empty={strangers?.length === 0 ? 'Nu e niciun jucător solo activ acum. Revino peste câteva minute.' : null}
       >
-        {players?.map((p) => (
+        {strangers?.map((p) => (
           <li key={p.user_id} className="flex min-h-16 items-center gap-3">
             <Avatar name={p.name} url={p.avatar_url} size={40} />
             <div className="min-w-0 flex-1">

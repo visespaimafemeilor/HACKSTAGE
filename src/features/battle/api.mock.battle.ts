@@ -17,7 +17,7 @@ import type { Api } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
 import { ApiError, type Battle, type BattleMode, type BattleSettings, type BattleOpponent, type DailyLeaderboardEntry, type LeaderboardEntry, type LiveBattleSummary, type OpenBattle, type Team } from '../../types'
 import { mapMock, publicTeams } from '../map/api.mock.map'
-import { addTeamScore } from '../team/api.mock.team'
+import { addTeamScore, teamMock } from '../team/api.mock.team'
 import { currentProfile } from '../user/api.mock.user'
 import {
   DEFAULT_SETTINGS,
@@ -348,7 +348,11 @@ export const battleMock: BattleApi = {
 
     // getPlayerMarkers e deja filtrat pe festivalul și grupa ta (și fără 14–15), deci un jucător care
     // nu e în listă e din altă grupă sau alt festival
-    const opponent = (await mapMock.getPlayerMarkers()).find((p) => p.user_id === userId)
+    // ...sau un prieten (aceeași grupă și același festival, oriunde ar fi: în echipă, ghost, în afara cozilor)
+    const friend = (await teamMock.getFriends()).find((f) => f.user_id === userId)
+    const opponent =
+      (await mapMock.getPlayerMarkers()).find((p) => p.user_id === userId) ??
+      (friend ? { user_id: friend.user_id, name: friend.display_name, avatar_url: null } : undefined)
     if (!opponent) throw new ApiError('FORBIDDEN', 'Poți provoca doar jucători din festivalul și grupa ta de vârstă.')
 
     if (busy(mySideIds())) throw new ApiError('BAD_INPUT', 'Ești deja într-un battle în desfășurare.')

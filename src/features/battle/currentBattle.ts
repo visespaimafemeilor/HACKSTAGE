@@ -71,7 +71,10 @@ export function currentFromOpen(b: OpenBattle): CurrentBattle {
 }
 
 /** 1 vs 1: trimite provocarea (cu ultimele setări alese) și o face battle-ul curent (ecranul Battle o deschide). */
-export async function startSoloBattle(p: PlayerMarker, settings: BattleSettings = loadBattleSettings()): Promise<CurrentBattle> {
+/** Adversarul la 1 vs 1: un jucător solo de pe hartă sau un prieten. */
+export type SoloOpponent = Pick<PlayerMarker, 'user_id' | 'name' | 'avatar_url'>
+
+export async function startSoloBattle(p: SoloOpponent, settings: BattleSettings = loadBattleSettings()): Promise<CurrentBattle> {
   const battle = await api.challengePlayer(p.user_id, settings)
   const c: CurrentBattle = {
     battleId: battle.id,
