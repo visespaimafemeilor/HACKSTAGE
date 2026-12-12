@@ -11,6 +11,7 @@ const CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
   'NOT_IN_QUEUE',
   'ALREADY_IN_TEAM',
   'FORBIDDEN',
+  'TEAM_FULL',
   'UNAUTHENTICATED',
   'NOT_IMPLEMENTED',
 ])
