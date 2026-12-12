@@ -3,7 +3,7 @@ import { ArtistPicker } from './ArtistPicker'
 import { AboutFields, AboutSummary } from './AboutPicker'
 import { aboutOf, ALL_FIELDS, fieldsReady, isAboutComplete } from './aboutMe'
 import { Avatar } from './Avatar'
-import { resizeAvatar } from './avatarImage'
+import { AvatarCropper } from './AvatarCropper'
 import { Button, ErrorText, inputClass, Section, Toggle } from '../../components/ui'
 import { Icon } from '../../components/icons'
 import { Ticket } from '../../components/Ticket'
@@ -37,6 +37,8 @@ export function ProfileScreen() {
   const fileInput = useRef<HTMLInputElement>(null)
   // echipa mea, ca din lista de prieteni să poți invita în echipă și de aici
   const { team } = useTeam()
+  // poza aleasă, cât timp o încadrezi (înainte s-o trimitem)
+  const [picked, setPicked] = useState<File | null>(null)
 
   if (!profile) return null
   const festival = (festivals as Festival[]).find((f) => f.id === profile.festival_id)
@@ -56,18 +58,25 @@ export function ProfileScreen() {
     }
   }
 
-  /** Poza: o micșorăm pe telefon (256 px, fără EXIF), apoi o trimitem. */
-  async function changePhoto(file: File | undefined) {
+  /** Poza aleasă se încadrează întâi (AvatarCropper), apoi o trimitem: pătrat de 256 px, fără EXIF. */
+  function pickPhoto(file: File | undefined) {
+    if (fileInput.current) fileInput.current.value = ''
     if (!file) return
+    setError(null)
+    setPicked(file)
+  }
+
+  async function savePhoto(avatar: Blob) {
     setPhotoBusy(true)
     setError(null)
     try {
-      setProfile(await api.setAvatar(await resizeAvatar(file)))
+      setProfile(await api.setAvatar(avatar))
+      setPicked(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Nu am putut salva poza.')
+      setPicked(null)
     } finally {
       setPhotoBusy(false)
-      if (fileInput.current) fileInput.current.value = ''
     }
   }
 
@@ -96,6 +105,7 @@ export function ProfileScreen() {
 
   return (
     <div className="flex flex-col gap-8">
+      {picked && <AvatarCropper file={picked} busy={photoBusy} onCancel={() => setPicked(null)} onDone={savePhoto} />}
       <Ticket
         label="Biletul tău"
         main={
@@ -150,7 +160,7 @@ export function ProfileScreen() {
           accept="image/*"
           className="hidden"
           aria-label="Alege o poză de profil"
-          onChange={(e) => changePhoto(e.target.files?.[0])}
+          onChange={(e) => pickPhoto(e.target.files?.[0])}
         />
         <div className="flex gap-2">
           <Button className="flex-1" loading={photoBusy} onClick={() => fileInput.current?.click()}>
