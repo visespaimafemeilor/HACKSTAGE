@@ -55,6 +55,7 @@ function FitToScreen({ bounds, onReady }: { bounds: LatLngBoundsExpression; onRe
     // Start: harta umple ecranul (cover), centrată; utilizatorul poate micșora până vede tot.
     m.setView(b.getCenter(), m.getBoundsZoom(b, true), { animate: false });
     onReady?.(m);
+    if (import.meta.env.DEV) (window as unknown as { __qmap: LeafletMap }).__qmap = m; // debugging/QA
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
     // eslint-disable-next-line react-hooks/exhaustive-deps

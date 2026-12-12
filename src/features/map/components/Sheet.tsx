@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 /** Bottom sheet minimal (se poate înlocui cu Sheet-ul din AppShell, FE-02). */
 export default function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   return (
-    <div className={`absolute inset-x-0 bottom-0 z-[1100] transition-transform duration-200 ${open ? 'translate-y-0' : 'translate-y-full'}`}>
+    <div className={`absolute inset-x-0 bottom-0 z-[1100] transition-transform duration-200 ${open ? 'translate-y-0' : 'pointer-events-none invisible translate-y-full'}`}>
       <div className="safe-bottom safe-x rounded-t-2xl bg-white shadow-[0_-4px_20px_rgba(0,0,0,.18)]">
         <button aria-label="Închide" onClick={onClose} className="mx-auto flex h-6 w-full items-center justify-center">
           <span className="h-1.5 w-10 rounded-full bg-gray-300" />
