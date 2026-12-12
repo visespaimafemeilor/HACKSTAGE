@@ -517,6 +517,21 @@ export function publicTeams(festivalId: string, ageGroup: string): { team_id: st
     .map((t) => ({ team_id: t.id, name: t.name, color: t.color, size: t.member_ids.length }))
 }
 
+/**
+ * Un jucător din lumea demo (bot), ca profil: pentru profilul colegilor și lista de prieteni.
+ * null dacă id-ul nu e al unui bot de pe hartă.
+ */
+export function mapWorldPerson(id: string): (Profile & { avatar_url: string | null }) | null {
+  const b = botById.get(id)
+  if (!b) return null
+  return {
+    id: b.id, display_name: b.display_name, age_group: b.age_group, festival_id: festival.id as Profile['festival_id'],
+    artists: b.artists, is_ghost: b.is_ghost, avatar_url: botAvatar(b.id),
+    genres: b.genres, interests: b.interests, languages: b.languages, looking_for: b.looking_for,
+    festival_vibe: b.festival_vibe, social_style: b.social_style, play_style: b.play_style,
+  }
+}
+
 export function myQueuePosition(): { queue_id: string; x: number; y: number } | null {
   const p = currentProfile()
   return (p && stored.positions[p.id]) || null

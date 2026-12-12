@@ -16,11 +16,13 @@ export function TeamChat({
   me,
   hidden,
   onReport,
+  onOpenProfile,
 }: {
   team: Team
   me: Profile
   hidden: string[]
   onReport: (member: TeamMember) => void
+  onOpenProfile: (member: TeamMember) => void
 }) {
   const topics = useMemo<LiveTopic[]>(() => [{ table: 'team_messages', event: 'INSERT', filter: `team_id=eq.${team.id}` }], [team.id])
   const { data, setData, refresh } = useLive<TeamMessage[]>(`chat:${team.id}`, topics, () => api.getTeamMessages(), [])
@@ -95,16 +97,30 @@ export function TeamChat({
               </button>
               <span className="px-1 text-[11px] text-muted">{time(m.created_at)}</span>
               {picked === m.id && !m.is_me && (
-                <button
-                  type="button"
-                  className="px-1 text-xs font-medium text-danger underline underline-offset-2"
-                  onClick={() => {
-                    setPicked(null)
-                    onReport({ user_id: m.user_id, display_name: m.display_name })
-                  }}
-                >
-                  Raportează pe {m.display_name}
-                </button>
+                <span className="flex gap-3 px-1">
+                  {team.members.some((t) => t.user_id === m.user_id) && (
+                    <button
+                      type="button"
+                      className="text-xs font-medium underline underline-offset-2"
+                      onClick={() => {
+                        setPicked(null)
+                        onOpenProfile({ user_id: m.user_id, display_name: m.display_name })
+                      }}
+                    >
+                      Vezi profilul
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-danger underline underline-offset-2"
+                    onClick={() => {
+                      setPicked(null)
+                      onReport({ user_id: m.user_id, display_name: m.display_name })
+                    }}
+                  >
+                    Raportează pe {m.display_name}
+                  </button>
+                </span>
               )}
             </li>
           ))}

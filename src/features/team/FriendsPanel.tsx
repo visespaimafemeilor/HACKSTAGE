@@ -4,10 +4,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, ErrorState, ErrorText, inputClass, Section, Skeleton } from '../../components/ui'
 import { Icon } from '../../components/icons'
 import { api } from '../../services/api'
-import { TEAM_MAX, type Friend, type Profile, type Team } from '../../types'
+import { TEAM_MAX, type Friend, type FriendRequest, type Profile, type Team } from '../../types'
+import { Avatar } from '../user/Avatar'
 import { demoFriendCodes } from './data/bots'
 
 const SHOW_DEMO_CODES = import.meta.env.VITE_USE_MOCKS !== 'false'
+/** cererile de prietenie de la colegi: verificăm des, ca să apară repede */
+const REQUESTS_POLL_MS = 5000
 
 export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
   const [code, setCode] = useState<string | null>(null)
@@ -18,6 +21,7 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [requests, setRequests] = useState<FriendRequest[]>([])
 
   const reload = useCallback(
     () =>
@@ -35,6 +39,31 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
     api.getFriendCode().then(setCode).catch(() => setCode(null))
     reload()
   }, [reload])
+
+  // cererile primite și lista (un coleg poate accepta cererea ta oricând)
+  useEffect(() => {
+    const poll = () => api.getFriendRequests().then(setRequests).catch(() => {})
+    poll()
+    const t = setInterval(() => {
+      poll()
+      reload()
+    }, REQUESTS_POLL_MS)
+    return () => clearInterval(t)
+  }, [reload])
+
+  async function answer(r: FriendRequest, accept: boolean) {
+    setBusy(r.user_id)
+    setError(null)
+    try {
+      await api.respondFriendRequest(r.user_id, accept)
+      setRequests((list) => list.filter((x) => x.user_id !== r.user_id))
+      if (accept) await reload()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Nu am putut răspunde la cerere.')
+    } finally {
+      setBusy(null)
+    }
+  }
 
   // lista se reîmprospătează când se schimbă echipa (cineva a acceptat, a ieșit etc.)
   useEffect(() => {
@@ -97,6 +126,34 @@ export function FriendsPanel({ me, team }: { me: Profile; team: Team | null }) {
   return (
     <Section title="Prieteni" description="Ați venit împreună? Schimbați codurile și faceți echipă.">
       <div className="flex flex-col gap-4">
+        {requests.length > 0 && (
+          <div className="rounded-[22px] bg-surface p-4" aria-live="polite">
+            <h3 className="eyebrow">Cereri de prietenie</h3>
+            <ul className="mt-2 flex flex-col divide-y divide-line">
+              {requests.map((r) => (
+                <li key={r.user_id} className="flex min-h-14 items-center gap-3 py-1">
+                  <Avatar name={r.display_name} url={r.avatar_url} size={36} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{r.display_name}</span>
+                    <span className="block text-xs leading-tight text-muted">vrea să fiți prieteni</span>
+                  </span>
+                  <Button className="min-h-10 px-4 py-2 text-sm" loading={busy === r.user_id} onClick={() => answer(r, true)}>
+                    Acceptă
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="min-h-10 px-3 py-2 text-sm"
+                    disabled={busy === r.user_id}
+                    onClick={() => answer(r, false)}
+                    aria-label={`Refuză cererea lui ${r.display_name}`}
+                  >
+                    Refuză
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="flex items-center gap-3 rounded-[22px] bg-surface p-4 pl-5">
           <div className="flex-1">
             <div className="eyebrow">Codul tău</div>

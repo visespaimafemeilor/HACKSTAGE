@@ -9,6 +9,8 @@ import type {
   ClaimTicketRequest,
   MemberPosition,
   Friend,
+  FriendRequest,
+  FriendStatus,
   FestivalId,
   DailyLeaderboardEntry,
   LeaderboardEntry,
@@ -22,6 +24,7 @@ import type {
   TeamMatchProposal,
   NearbyTeam,
   TeamMessage,
+  TeammateProfile,
   TeamMessageInput,
   TeamMarker,
   PlayerMarker,
@@ -82,6 +85,14 @@ export interface Api {
   /** Doar prieteni din același festival și aceeași grupă de vârstă, altfel FORBIDDEN. */
   addFriend(code: string): Promise<Friend>
   removeFriend(userId: string): Promise<void>
+  /** Profilul unui coleg din echipa ta; FORBIDDEN dacă nu e (sau nu mai e) în echipa ta. */
+  getTeammateProfile(userId: string): Promise<TeammateProfile>
+  /** Cerere de prietenie către un coleg de echipă; 'friends' dacă ți-a trimis și el una. */
+  sendFriendRequest(userId: string): Promise<FriendStatus>
+  /** Cererile primite, încă fără răspuns. */
+  getFriendRequests(): Promise<FriendRequest[]>
+  /** Accept = deveniți prieteni; refuz = cererea dispare, fără ca celălalt să afle. */
+  respondFriendRequest(userId: string, accept: boolean): Promise<FriendStatus>
   /** Echipă nouă cu tine ca singur membru; matching-ul nu adaugă străini în ea. */
   createTeam(name: string): Promise<Team>
   /** Invită un prieten în echipa ta; TEAM_FULL dacă membrii + invitațiile ar trece de 6. */

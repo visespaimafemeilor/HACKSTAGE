@@ -22,6 +22,7 @@ import { useSession } from '../user/session'
 import { AGE_GROUP_LABEL } from '../user/ticket'
 import { FriendsPanel } from './FriendsPanel'
 import { TeamChat } from './TeamChat'
+import { TeammateSheet } from './TeammateSheet'
 import { useTeam } from './useTeam'
 
 const HIDDEN_KEY = 'qu.hidden' // utilizatorii raportați: ascunși doar în interfață (regulă soft)
@@ -430,6 +431,7 @@ function TeamView({
   const hiddenKey = `${HIDDEN_KEY}:${me.id}`
   const [hidden, setHidden] = useState<string[]>(() => load<string[]>(hiddenKey, []))
   const [reporting, setReporting] = useState<TeamMember | null>(null)
+  const [viewing, setViewing] = useState<TeamMember | null>(null)
   const [confirmLeave, setConfirmLeave] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -554,7 +556,7 @@ function TeamView({
         )}
       </section>
 
-      <TeamChat team={team} me={me} hidden={hidden} onReport={setReporting} />
+      <TeamChat team={team} me={me} hidden={hidden} onReport={setReporting} onOpenProfile={setViewing} />
 
       <Section title="Artiști comuni" description="Ascultați de cel puțin doi membri din echipă.">
         {team.common_artists.length ? (
@@ -593,17 +595,35 @@ function TeamView({
             const isMe = m.user_id === me.id
             return (
               <li key={m.user_id} className="flex min-h-14 items-center gap-3">
-                <span
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold"
-                  style={isMe ? { background: team.color, color: '#fff' } : undefined}
-                  aria-hidden
-                >
-                  {m.display_name.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="flex-1 truncate">
-                  {m.display_name}
-                  {isMe && <span className="ml-2 text-sm text-muted">(tu)</span>}
-                </span>
+                {isMe ? (
+                  <>
+                    <span
+                      className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-semibold"
+                      style={{ background: team.color, color: '#fff' }}
+                      aria-hidden
+                    >
+                      {m.display_name.slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="flex-1 truncate">
+                      {m.display_name}
+                      <span className="ml-2 text-sm text-muted">(tu)</span>
+                    </span>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setViewing(m)}
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left hover:text-accent-ink"
+                  >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-2 text-sm font-semibold" aria-hidden>
+                      {m.display_name.slice(0, 1).toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{m.display_name}</span>
+                      <span className="block text-xs text-muted">Vezi profilul</span>
+                    </span>
+                  </button>
+                )}
                 {!isMe && (
                   <button
                     type="button"
@@ -662,6 +682,16 @@ function TeamView({
         )}
       </Section>
 
+      {viewing && (
+        <TeammateSheet
+          member={viewing}
+          onClose={() => setViewing(null)}
+          onReport={(m) => {
+            setViewing(null)
+            setReporting(m)
+          }}
+        />
+      )}
       {reporting && <ReportSheet member={reporting} onClose={() => setReporting(null)} onSubmit={report} />}
     </div>
   )

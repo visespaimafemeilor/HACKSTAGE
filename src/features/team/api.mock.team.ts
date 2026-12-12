@@ -34,6 +34,7 @@ import { currentProfile } from '../user/api.mock.user'
 import {
   acceptMockMatchBots,
   findTeamInMapWorld,
+  mapWorldPerson,
   nearbyTeamsInMapWorld,
   requestJoinTeamInMapWorld,
   getMatchReservationCount,
@@ -241,11 +242,12 @@ interface StoredInvite extends TeamInvite {
   member_ids: string[]
 }
 
-function myFriendIds(meId: string): string[] {
+/** Prietenii din mock (id-uri), pentru cererile de prietenie din api.mock.friends.ts. */
+export function myFriendIds(meId: string): string[] {
   return load<Record<string, string[]>>(FRIENDS_KEY, {})[meId] ?? []
 }
 
-function saveFriendIds(meId: string, ids: string[]) {
+export function saveFriendIds(meId: string, ids: string[]) {
   const all = load<Record<string, string[]>>(FRIENDS_KEY, {})
   all[meId] = ids
   save(FRIENDS_KEY, all)
@@ -416,7 +418,7 @@ export const teamMock: TeamApi = {
     const me = requireMe()
     const team = loadTeams()[me.id] ?? null
     return myFriendIds(me.id)
-      .map((id) => BOTS.find((b) => b.id === id))
+      .map((id) => BOTS.find((b) => b.id === id) ?? mapWorldPerson(id))
       .filter((b): b is Profile => !!b)
       .map((b) => toFriend(b, team))
   },

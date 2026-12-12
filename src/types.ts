@@ -104,6 +104,30 @@ export interface TeamMatchProposal {
 }
 
 /** Un mesaj din chatul echipei (se păstrează 24 de ore). */
+/** none = nimic; sent = ai trimis cerere (sau ți-a refuzat-o, fără să afli); received = ți-a trimis el; friends */
+export type FriendStatus = 'none' | 'sent' | 'received' | 'friends'
+
+/**
+ * Profilul unui coleg din echipa ta (get_teammate_profile). Fără vârstă, festival, cod de prieten sau poziție.
+ * common_artists = artiștii lui pe care îi ai și tu.
+ */
+export interface TeammateProfile extends ProfileAbout {
+  user_id: string
+  display_name: string
+  avatar_url: string | null
+  artists: string[]
+  common_artists: string[]
+  friend_status: FriendStatus
+}
+
+/** O cerere de prietenie primită, încă fără răspuns. */
+export interface FriendRequest {
+  user_id: string
+  display_name: string
+  avatar_url: string | null
+  created_at: string
+}
+
 export interface TeamMessage {
   id: string
   user_id: string
