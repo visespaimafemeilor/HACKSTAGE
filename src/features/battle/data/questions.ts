@@ -3,8 +3,8 @@
 
 export interface MockQuestion {
   text: string
-  options: [string, string, string, string]
-  correct: 0 | 1 | 2 | 3
+  options: string[] // mereu 4 variante
+  correct: number // indicele variantei corecte, 0–3
 }
 
 export const QUESTIONS: MockQuestion[] = [

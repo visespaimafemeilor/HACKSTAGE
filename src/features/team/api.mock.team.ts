@@ -1,4 +1,6 @@
-// Mock pentru echipe (FE-07): oglinda funcției SQL match_user + Realtime pe tabelul teams.
+// Mock pentru echipe (FE-07): echipa mea, icebreaker, raportare, prieteni și invitații.
+// „Găsește echipă” folosește matching-ul din lumea hărții (findTeamInMapWorld din features/map),
+// ca boții, cozile și markerele să fie aceleași pe hartă și în echipă.
 // Profilul curent: currentProfile() din features/user/api.mock.user. Starea stă în localStorage.
 //
 // Regulile sunt aceleași ca pe server (vezi „Funcția de matching” din planul tehnic):
@@ -27,6 +29,7 @@ import {
   type TeamInvite,
 } from '../../types'
 import { currentProfile } from '../user/api.mock.user'
+import { findTeamInMapWorld, leaveTeamInMapWorld, myQueuePosition } from '../map/api.mock.map'
 import { BOT_WITH_TEAM_INDEX, BOTS, botIndex, friendCode } from './data/bots'
 
 export type TeamApi = Pick<
@@ -48,22 +51,16 @@ export type TeamApi = Pick<
 
 const TEAMS_KEY = 'qu.teams' // profileId -> echipa lui (în mock, doar echipa ta contează)
 const REPORTS_KEY = 'qu.reports'
-const POSITION_KEY = 'qu.position' // o va scrie mock-ul hărții la joinQueue (FE-05)
 const FRIENDS_KEY = 'qu.friends' // profileId -> id-urile prietenilor
 const INVITES_KEY = 'qu.invites' // profileId -> invitațiile primite
 
-/** Până există harta, toată lumea stă la coada asta. */
-const DEFAULT_QUEUE = 'poarta-2'
+/** coada unei echipe de prieteni create înainte ca vreunul să intre într-o coadă */
+const NO_QUEUE = 'fara-coada'
 const MAX_TEAM = TEAM_MAX
 const FRIEND_ACCEPT_DELAY_MS = 2000 // un prieten-bot acceptă invitația după 2 s
 const FRIEND_INVITES_YOU_DELAY_MS = 3000 // botul „cu gașca lui” te invită după 3 s
 const ICEBREAKER_DELAY_MS = 1500
-const LATE_JOIN_DELAY_MS = 8000
 
-const TEAM_NAMES = [
-  'Basul Rebel', 'Refren Infinit', 'Drop-ul Perfect', 'Ritm de Coadă', 'Echipa Encore', 'Volum Maxim',
-  'Ultimul Rând', 'Backstage Crew', 'Beat Hunters', 'Mosh Pit Mic', 'Sunet de Plajă', 'Lumini de Scenă',
-]
 const TEAM_COLORS = ['#E4572E', '#29B6F6', '#7CB342', '#FFB300', '#AB47BC', '#26A69A', '#EC407A', '#5C6BC0']
 
 // Rezerva pentru icebreaker (PA-03 face varianta cu LLM). Ton pentru adolescenți: fără alcool,
@@ -105,9 +102,9 @@ function randomOf<T>(list: T[]): T {
   return list[Math.floor(Math.random() * list.length)]
 }
 
+/** Coada aleasă pe hartă (joinQueue). Echipele de prieteni nu cer o coadă: au venit împreună. */
 function myQueue(): string {
-  // TODO(FE-05): când harta salvează poziția, aruncă NOT_IN_QUEUE dacă lipsește.
-  return load<{ queue_id: string } | null>(POSITION_KEY, null)?.queue_id ?? DEFAULT_QUEUE
+  return myQueuePosition()?.queue_id ?? NO_QUEUE
 }
 
 function requireMe(): Profile {
@@ -174,36 +171,6 @@ function scheduleFollowUps(me: Profile, team: Team) {
     }, ICEBREAKER_DELAY_MS)
   }
 
-  // Simulează Realtime: după câteva secunde mai vine cineva compatibil în echipă (dacă e loc).
-  // Doar la echipele din matching: într-o echipă de prieteni nu intră străini.
-  if (team.origin === 'matching' && !scheduled.has(`join:${team.id}`)) {
-    scheduled.add(`join:${team.id}`)
-    setTimeout(() => {
-      const current = loadTeams()[me.id]
-      if (!current || current.id !== team.id || current.members.length >= MAX_TEAM) return
-      const fresh = currentProfile() ?? me
-      const [next] = candidates(fresh, current.queue_id, new Set(current.members.map((m) => m.user_id)))
-      if (!next) return
-      const members = [...current.members.map((m) => memberProfile(m.user_id, fresh)).filter((m): m is Profile => !!m), next]
-      saveMyTeam(me.id, withMembers(current, members))
-    }, LATE_JOIN_DELAY_MS)
-  }
-}
-
-/** Oamenii din aceeași coadă care pot intra în echipă cu `me`, cei mai compatibili primii. */
-function candidates(me: Profile, queueId: string, exclude: Set<string>): Profile[] {
-  // În mock boții sunt considerați la coada ta (cea salvată de hartă în qu.position), oricare ar fi ea;
-  // pe server filtrul e pe positions.queue_id.
-  void queueId
-  return BOTS.filter(
-    (b) =>
-      // filtrul de siguranță vine primul: un minor nu ajunge niciodată cu un adult
-      b.festival_id === me.festival_id &&
-      b.age_group === me.age_group &&
-      !b.is_ghost &&
-      botIndex(b) !== BOT_WITH_TEAM_INDEX && // are deja echipa lui de prieteni
-      !exclude.has(b.id),
-  ).sort((x, y) => jaccard(y.artists, me.artists) - jaccard(x.artists, me.artists))
 }
 
 /** Folosit de mock-ul de battle: la finalul battle-ului, scorul se adaugă în teams.score. */
@@ -256,10 +223,17 @@ function scheduleFriendAccept(me: Profile, teamId: string, friendId: string) {
     const team = loadTeams()[me.id]
     if (!team || team.id !== teamId || !team.pending_invites.some((p) => p.user_id === friendId)) return
     const fresh = currentProfile() ?? me
-    const members = [...team.members.map((m) => memberProfile(m.user_id, fresh)), memberProfile(friendId, fresh)].filter(
-      (m): m is Profile => !!m,
-    )
-    const next = withMembers({ ...team, pending_invites: team.pending_invites.filter((p) => p.user_id !== friendId) }, members)
+    const friend = memberProfile(friendId, fresh)
+    if (!friend) return
+    // Membrii din matching sunt boții hărții (nu-i avem aici cu artiști): îi păstrăm cum sunt și
+    // recalculăm artiștii comuni din ce știm, fără să-i pierdem pe cei calculați deja.
+    const known = [...team.members.map((m) => memberProfile(m.user_id, fresh)), friend].filter((m): m is Profile => !!m)
+    const next: Team = {
+      ...team,
+      members: [...team.members, { user_id: friend.id, display_name: friend.display_name }],
+      common_artists: [...new Set([...team.common_artists, ...commonArtists(known)])],
+      pending_invites: team.pending_invites.filter((p) => p.user_id !== friendId),
+    }
     saveMyTeam(me.id, next)
     scheduleFollowUps(fresh, next)
   }, FRIEND_ACCEPT_DELAY_MS)
@@ -291,33 +265,17 @@ function scheduleInviteFrom(me: Profile, bot: Profile) {
 
 export const teamMock: TeamApi = {
   async findTeam() {
-    await delay(600)
+    await delay(150)
     const me = requireMe()
     if (loadTeams()[me.id]) throw new ApiError('ALREADY_IN_TEAM', 'Ești deja într-o echipă.')
     if (me.is_ghost) {
       throw new ApiError('FORBIDDEN', 'Ești în ghost mode. Dezactivează-l din „Eu” ca să intri într-o echipă.')
     }
 
-    const queueId = myQueue()
-    const partners = candidates(me, queueId, new Set([me.id])).slice(0, 4)
-    if (partners.length === 0) return null
-
-    const team = withMembers(
-      {
-        id: crypto.randomUUID(),
-        name: randomOf(TEAM_NAMES),
-        color: randomOf(TEAM_COLORS),
-        queue_id: queueId,
-        age_group: me.age_group,
-        score: 0,
-        icebreaker: null,
-        members: [],
-        common_artists: [],
-        origin: 'matching',
-        pending_invites: [],
-      },
-      [me, ...partners],
-    )
+    // NOT_IN_QUEUE dacă n-ai intrat într-o coadă pe hartă; filtrul pe coadă + grupă e acolo
+    const found = await findTeamInMapWorld()
+    if (!found) return null
+    const team: Team = { ...found, origin: 'matching', pending_invites: [] }
     saveMyTeam(me.id, team)
     scheduleFollowUps(me, team)
     return team
@@ -335,6 +293,7 @@ export const teamMock: TeamApi = {
   async leaveTeam() {
     await delay(200)
     const me = requireMe()
+    leaveTeamInMapWorld()
     saveMyTeam(me.id, null)
   },
 

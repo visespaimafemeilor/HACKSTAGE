@@ -59,6 +59,7 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
   const [creating, setCreating] = useState(false)
   const [teamName, setTeamName] = useState('')
   const [saving, setSaving] = useState(false)
+  const [needsQueue, setNeedsQueue] = useState(false)
 
   // invitațiile primite: polling până există un abonament Realtime pentru ele
   useEffect(() => {
@@ -76,12 +77,15 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
     setSearching(true)
     setMessage(null)
     setError(null)
+    setNeedsQueue(false)
     try {
       const team = await api.findTeam()
       if (team) onFound(team)
       else setMessage('Nu e nimeni compatibil în coadă acum. Încearcă din nou peste un minut.')
     } catch (e) {
-      setError(errorMessage(e))
+      // matching-ul caută oameni din coada ta, deci întâi alegi o coadă pe hartă
+      if (e instanceof ApiError && e.code === 'NOT_IN_QUEUE') setNeedsQueue(true)
+      else setError(errorMessage(e))
     } finally {
       setSearching(false)
     }
@@ -207,6 +211,14 @@ function NoTeam({ me, onFound }: { me: Profile; onFound: (t: Team) => void }) {
           </p>
         )}
         {message && <p className="text-center text-sm text-muted">{message}</p>}
+        {needsQueue && (
+          <p className="rounded-2xl bg-bg p-3 text-center text-sm">
+            Întâi intră într-o coadă pe hartă, apoi te punem cu oamenii de acolo.{' '}
+            <Link to="/map" className="font-semibold text-accent">
+              Deschide harta
+            </Link>
+          </p>
+        )}
         <Button onClick={find} loading={searching} disabled={me.is_ghost}>
           {searching ? 'Caut oameni compatibili…' : 'Găsește echipă'}
         </Button>
