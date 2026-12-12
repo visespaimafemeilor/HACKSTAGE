@@ -1,13 +1,15 @@
 // useBattle (RT-02): ține un battle la zi și spune în ce fază suntem.
 //
-// Contractul nu are încă un abonament Realtime pentru battle-uri, așa că hook-ul face ce cere
-// planul pentru fallback: polling cât timp provocarea așteaptă și, când expiră o întrebare,
-// fiecare client apelează nextQuestion (idempotent) cu un jitter de 0–400 ms. Primul apel câștigă.
+// Rândul battle-ului vine live (useLiveBattle: Postgres Changes pe battles filtrat pe id, cu polling la
+// 2 s dacă websocket-ul nu merge): acceptul adversarului, scorurile și rundele apar fără refresh.
+// Ceasul rămâne cel din plan: când expiră o întrebare, fiecare client apelează nextQuestion
+// (idempotent) cu un jitter de 0–400 ms. Primul apel câștigă, ceilalți primesc update-ul prin canal.
 
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../services/api'
-import type { Battle, BattleQuestion } from '../../types'
+import type { BattleQuestion } from '../../types'
 import { QUESTION_SECONDS } from './constants'
+import { newerBattle, useLiveBattle } from './liveBattle'
 
 export type BattlePhase = 'waiting' | 'declined' | 'intro' | 'question' | 'reveal' | 'result'
 
@@ -19,7 +21,9 @@ function serverNow() {
 }
 
 export function useBattle(battleId: string) {
-  const [battle, setBattle] = useState<Battle | null>(null)
+  const live = useLiveBattle(battleId)
+  const battle = live.data
+  const setLiveBattle = live.setData
   const [question, setQuestion] = useState<BattleQuestion | null>(null)
   /** întrebările deja văzute, ca reveal-ul să poată arăta varianta corectă */
   const [seen, setSeen] = useState<Record<number, BattleQuestion>>({})
@@ -27,27 +31,21 @@ export function useBattle(battleId: string) {
   const [now, setNow] = useState(serverNow)
   const [error, setError] = useState<string | null>(null)
 
+  // battle-next: avansează (idempotent) și aplică rezultatul fără să sară înapoi față de canal
   const refresh = useCallback(async () => {
     try {
-      setBattle(await api.nextQuestion(battleId))
+      const next = await api.nextQuestion(battleId)
+      setLiveBattle((prev) => newerBattle(prev, next))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Nu am putut încărca battle-ul.')
     }
-  }, [battleId])
+  }, [battleId, setLiveBattle])
 
-  // prima încărcare + ceasul pentru countdown
+  // ceasul pentru countdown (prima citire și provocarea în așteptare vin din useLiveBattle)
   useEffect(() => {
-    refresh()
     const t = setInterval(() => setNow(serverNow()), 200)
     return () => clearInterval(t)
-  }, [refresh])
-
-  // cât timp provocarea așteaptă răspuns: polling
-  useEffect(() => {
-    if (battle?.status !== 'pending') return
-    const t = setInterval(refresh, POLL_MS)
-    return () => clearInterval(t)
-  }, [battle?.status, refresh])
+  }, [])
 
   // întrebarea curentă (fără răspunsul corect)
   useEffect(() => {
@@ -121,6 +119,8 @@ export function useBattle(battleId: string) {
     seen,
     choices,
     answer,
-    error,
+    error: error ?? (live.error ? (live.error instanceof Error ? live.error.message : 'Nu am putut încărca battle-ul.') : null),
+    /** informativ: live / polling / ... (UI-ul nu se schimbă) */
+    transport: live.transport,
   }
 }

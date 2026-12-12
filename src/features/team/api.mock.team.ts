@@ -16,6 +16,7 @@
 //   - maximum 6 oameni, iar invitațiile în așteptare ocupă și ele loc;
 //   - matching-ul nu bagă străini într-o echipă de prieteni.
 
+import { emitMockChange } from '../../lib/realtime'
 import type { Api, Unsubscribe } from '../../services/api'
 import { delay, load, save } from '../../services/mock-utils'
 import {
@@ -125,10 +126,17 @@ function loadTeams(): Record<string, Team> {
 
 function saveMyTeam(meId: string, team: Team | null) {
   const teams = loadTeams()
+  const before = teams[meId] ?? null
   if (team) teams[meId] = team
   else delete teams[meId]
   save(TEAMS_KEY, teams)
   emit(team)
+  // ce ar trimite Postgres Changes (src/lib/realtime.ts): intrarea mea în echipă = insert în
+  // team_members; orice schimbare a echipei (membri, icebreaker, scor) = update pe rândul din teams
+  if (team && before?.id !== team.id) emitMockChange('team_members', 'INSERT', { user_id: meId, team_id: team.id })
+  const festival_id = currentProfile()?.festival_id
+  if (team) emitMockChange('teams', 'UPDATE', { id: team.id, festival_id, score: team.score, icebreaker: team.icebreaker })
+  if (before && before.id !== team?.id) emitMockChange('teams', 'UPDATE', { id: before.id, festival_id })
 }
 
 /** Profilul complet al unui membru (tu sau un bot), ca să putem recalcula artiștii comuni. */

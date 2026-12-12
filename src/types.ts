@@ -99,6 +99,14 @@ export interface Battle {
   last_reveal: { idx: number; correct: number } | null
 }
 
+/** Un rând din clasament: echipele din festivalul și grupa ta (RLS pe teams), după scor. */
+export interface LeaderboardEntry {
+  team_id: string
+  name: string
+  color: string
+  score: number
+}
+
 /** Întrebarea curentă, fără câmpul correct. */
 export interface BattleQuestion {
   idx: number
