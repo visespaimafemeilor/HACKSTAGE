@@ -22,6 +22,8 @@
     "test:rls": "psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "html5-qrcode": "^2.3.9",
     "leaflet": "^1.9.4",

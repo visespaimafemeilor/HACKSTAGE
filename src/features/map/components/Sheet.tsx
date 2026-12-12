@@ -1,14 +1,39 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
-/** Bottom sheet minimal (ui.tsx nu are încă Sheet; se poate muta acolo). */
-export default function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+/** Bottom sheet minimal: Escape îl închide, focusul intră în el când se deschide și revine la închidere. */
+export default function Sheet({ open, onClose, label, children }: { open: boolean; onClose: () => void; label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    ref.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (previous && document.contains(previous)) previous.focus({ preventScroll: true });
+    };
+  }, [open]);
+
   return (
-    <div className={`absolute inset-x-0 bottom-0 z-[1100] transition-transform duration-200 ${open ? 'translate-y-0' : 'pointer-events-none invisible translate-y-full'}`}>
-      <div className="rounded-t-2xl border-t border-line bg-surface text-fg shadow-[0_-4px_20px_rgba(0,0,0,.45)]">
-        <button aria-label="Închide" onClick={onClose} className="mx-auto flex h-6 w-full items-center justify-center">
-          <span className="h-1.5 w-10 rounded-full bg-line" />
-        </button>
-        <div className="px-4 pb-4">{children}</div>
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label={label}
+      aria-hidden={!open}
+      tabIndex={-1}
+      className={`absolute inset-x-0 bottom-0 z-[1100] outline-none transition-transform duration-200 ease-out ${open ? 'translate-y-0' : 'pointer-events-none invisible translate-y-full'}`}
+    >
+      <div className="mx-auto max-w-md rounded-t-xl border-t border-line bg-surface text-fg">
+        <div className="flex justify-end px-2 pt-2">
+          <button type="button" aria-label="Închide" onClick={onClose} className="grid min-h-11 min-w-11 place-items-center rounded-lg text-muted hover:text-fg">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div className="max-h-[60dvh] overflow-y-auto px-4 pb-4">{children}</div>
       </div>
     </div>
   );

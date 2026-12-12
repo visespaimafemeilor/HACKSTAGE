@@ -19,6 +19,7 @@ import { toLatLng, type PixelPoint } from '../../lib/mapCoords';
 import { useSession } from '../user/session';
 import { Button } from '../../components/ui';
 import { ThemeToggle } from '../../components/ThemeProvider';
+import { Icon } from '../../components/icons';
 import type { Team } from '../../types';
 
 const meIcon = divIcon({ html: '<div class="qu-me"></div>', className: 'qu-passthrough', iconSize: [0, 0] });
@@ -40,6 +41,7 @@ export default function MapScreen() {
   const [teamOpen, setTeamOpen] = useState(false);
   const [leaflet, setLeaflet] = useState<LeafletMap | null>(null);
   const [toast, setToast] = useState<ToastMsg | null>(null);
+  const [listOpen, setListOpen] = useState(false);
   const say = useCallback((text: string, tone?: ToastMsg['tone']) => setToast({ id: Date.now(), text, tone }), []);
 
   const otherFestival = !!me && me.festival_id !== festival.id;
@@ -47,7 +49,7 @@ export default function MapScreen() {
 
   useEffect(() => { api.getMyTeam().then(setMyTeam).catch(() => {}); }, []);
 
-  const { data: densityList } = useQueueDensity();
+  const { data: densityList, error: densityError } = useQueueDensity();
   const density = useMemo(() => {
     const m = new Map<string, DensityView>();
     for (const d of densityList ?? []) {
@@ -102,7 +104,9 @@ export default function MapScreen() {
   const goTo = (queueId: string) => {
     const q = queues.find((x) => x.id === queueId);
     if (!q) return;
-    leaflet?.flyTo(toLatLng(q.anchor), Math.max(leaflet.getZoom(), 0.5), { duration: 0.6 });
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    leaflet?.flyTo(toLatLng(q.anchor), Math.max(leaflet.getZoom(), 0.5), { duration: 0.6, animate: !reduce });
+    setListOpen(false);
     setSelectedId(q.id);
     setTap(null);
   };
@@ -117,51 +121,67 @@ export default function MapScreen() {
       </FestivalMap>
 
       <header className="safe-top pointer-events-none absolute inset-x-0 top-0 z-[1000]">
-        <div className="pointer-events-auto mx-3 mb-2 flex items-center justify-between rounded-2xl border border-line bg-surface/90 px-4 py-2 shadow-lg backdrop-blur">
-          <span className="text-lg font-extrabold">{festival.name}</span>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted">{me ? `${me.display_name} · ${AGE_LABEL[me.age_group]}` : '…'}</span>
+        <div className="pointer-events-auto mx-3 mb-2 flex items-center justify-between gap-2 rounded-lg border border-line bg-surface py-1 pl-4 pr-1">
+          <div className="min-w-0">
+            <h1 className="truncate text-base font-semibold tracking-tight">{festival.name}</h1>
+            <p className="truncate text-xs text-muted">{me ? `${me.display_name} · ${AGE_LABEL[me.age_group]}` : 'Se încarcă profilul…'}</p>
+          </div>
+          <div className="flex items-center">
+            <button
+              type="button"
+              onClick={() => { setSelectedId(null); setTeamOpen(false); setListOpen(true); }}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted hover:text-fg"
+            >
+              <Icon name="list" className="h-5 w-5" />
+              Cozi
+            </button>
             <ThemeToggle />
           </div>
         </div>
         <div className="pointer-events-auto"><LayerToggle layers={layers} onChange={setLayers} teamsAllowed={teamsAllowed} /></div>
         {me && me.age_group === '14_15' && !otherFestival && (
-          <div className="pointer-events-auto mx-3 mt-1 rounded-xl border border-line bg-surface-2/95 px-4 py-2 text-center text-sm font-medium shadow">
-            Harta echipelor e disponibilă de la 16 ani
-          </div>
+          <p className="pointer-events-auto mx-3 mt-1 rounded-lg border border-line bg-surface px-4 py-2 text-sm">
+            Echipele de pe hartă se văd de la 16 ani. Cozile și timpii de așteptare îi vezi oricum.
+          </p>
         )}
         {otherFestival && (
-          <div className="pointer-events-auto mx-3 mt-1 rounded-xl border border-line bg-surface-2/95 px-4 py-2 text-center text-sm font-medium shadow">
-            Biletul tău e pentru alt festival. Harta lui vine în curând.
-          </div>
+          <p className="pointer-events-auto mx-3 mt-1 rounded-lg border border-line bg-surface px-4 py-2 text-sm">
+            Biletul tău e pentru alt festival. Harta lui nu e încă în aplicație.
+          </p>
+        )}
+        {densityError != null && (
+          <p role="alert" className="pointer-events-auto mx-3 mt-1 flex items-center gap-2 rounded-lg border border-danger/50 bg-surface px-4 py-2 text-sm">
+            <Icon name="alert" className="h-4 w-4 shrink-0 text-danger" />
+            Nu am putut actualiza timpii de așteptare. Reîncercăm la fiecare 10 secunde.
+          </p>
         )}
       </header>
 
       {myPos && !selected && !teamOpen && (
         <div className="absolute inset-x-0 bottom-0 z-[1000] p-3">
           {myTeam ? (
-            <button onClick={() => setTeamOpen(true)} className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[17px] font-bold shadow-lg">
-              <span className="h-4 w-4 rounded-full" style={{ background: myTeam.color }} /> {myTeam.name} · {myTeam.members.length} membri
+            <button type="button" onClick={() => setTeamOpen(true)} className="mx-auto flex min-h-14 w-full max-w-md items-center justify-center gap-2 rounded-lg border border-line bg-surface text-base font-semibold">
+              <span className="h-3 w-3 rounded-full" style={{ background: myTeam.color }} aria-hidden /> {myTeam.name} · {myTeam.members.length} {myTeam.members.length === 1 ? 'membru' : 'membri'}
             </button>
           ) : (
-            <Button onClick={findTeam} loading={finding} className="min-h-14 w-full shadow-lg">Găsește echipă</Button>
+            <Button onClick={findTeam} loading={finding} className="mx-auto flex min-h-14 w-full max-w-md">Găsește echipă</Button>
           )}
         </div>
       )}
 
-      <Sheet open={teamOpen && !!myTeam} onClose={() => setTeamOpen(false)}>
+      <Sheet open={teamOpen && !!myTeam} onClose={() => setTeamOpen(false)} label="Echipa ta">
         {myTeam && (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <span className="h-10 w-10 shrink-0 rounded-full" style={{ background: myTeam.color }} />
+              <span className="h-10 w-1 shrink-0 rounded-full" style={{ background: myTeam.color }} aria-hidden />
               <div>
-                <h2 className="text-xl font-bold leading-tight">{myTeam.name}</h2>
+                <h2 className="text-xl font-semibold leading-tight tracking-tight">{myTeam.name}</h2>
                 <p className="text-sm text-muted">{queues.find((q) => q.id === myTeam.queue_id)?.name}</p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
               {myTeam.members.map((m) => (
-                <span key={m.user_id} className={`rounded-full px-3 py-1 text-sm ${m.user_id === me?.id ? 'bg-accent text-white' : 'bg-surface-2'}`}>{m.display_name}</span>
+                <span key={m.user_id} className={`rounded-full border px-3 py-1 text-sm ${m.user_id === me?.id ? 'border-accent' : 'border-line'}`}>{m.display_name}{m.user_id === me?.id ? ' (tu)' : ''}</span>
               ))}
             </div>
             {myTeam.common_artists.length > 0 && (
@@ -173,28 +193,50 @@ export default function MapScreen() {
 
       <Toast msg={toast} onDone={() => setToast(null)} />
 
-      <Sheet open={!!selected} onClose={() => setSelectedId(null)}>
+      <Sheet open={listOpen} onClose={() => setListOpen(false)} label="Lista cozilor">
+        <h2 className="text-xl font-semibold tracking-tight">Cozi</h2>
+        <p className="mt-1 text-sm text-muted">Ordonate după timpul estimat. Alege una ca s-o vezi pe hartă.</p>
+        {!densityList && densityError == null && <p role="status" className="mt-4 text-sm text-muted">Se încarcă timpii de așteptare…</p>}
+        <ul className="mt-3 divide-y divide-line">
+          {[...queues]
+            .sort((a, b) => (density.get(a.id)?.wait_min ?? Infinity) - (density.get(b.id)?.wait_min ?? Infinity))
+            .map((q) => {
+              const d = density.get(q.id);
+              return (
+                <li key={q.id}>
+                  <button type="button" onClick={() => goTo(q.id)} className="flex min-h-12 w-full items-center gap-3 text-left hover:text-accent">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: d ? LEVEL_COLOR[d.level] : 'var(--color-line)' }} aria-hidden />
+                    <span className="flex-1 truncate">{q.name}</span>
+                    <span className="text-sm tabular-nums text-muted">{d ? `~${d.wait_min} min · ${LEVEL_LABEL[d.level]}` : 'fără date'}</span>
+                  </button>
+                </li>
+              );
+            })}
+        </ul>
+      </Sheet>
+
+      <Sheet open={!!selected} onClose={() => setSelectedId(null)} label={selected ? `Coada ${selected.name}` : 'Coadă'}>
         {selected && (
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-3">
-              <h2 className="text-xl font-bold leading-tight">{selected.name}</h2>
+              <h2 className="text-xl font-semibold leading-tight tracking-tight">{selected.name}</h2>
               {selDensity && (
                 <span className="shrink-0 rounded-full px-3 py-1 text-sm font-semibold text-white" style={{ background: LEVEL_COLOR[selDensity.level] }}>
                   {LEVEL_LABEL[selDensity.level]}
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3 text-center">
-              <div className="rounded-xl bg-surface-2 p-3"><div className="text-2xl font-bold">{selDensity?.count ?? '—'}</div><div className="text-xs text-muted">oameni la coadă</div></div>
-              <div className="rounded-xl bg-surface-2 p-3"><div className="text-2xl font-bold">~{selDensity?.wait_min ?? '—'} min</div><div className="text-xs text-muted">timp estimat</div></div>
-            </div>
+            <dl className="grid grid-cols-2 divide-x divide-line border-y border-line py-3">
+              <div><dt className="text-xs text-muted">Timp estimat</dt><dd className="text-2xl font-semibold tabular-nums">{selDensity ? `~${selDensity.wait_min} min` : '—'}</dd></div>
+              <div className="pl-4"><dt className="text-xs text-muted">Oameni la coadă</dt><dd className="text-2xl font-semibold tabular-nums">{selDensity?.count ?? '—'}</dd></div>
+            </dl>
             {suggestion && (
-              <div className="flex items-center gap-3 rounded-xl border border-ok/40 bg-ok/10 p-3">
+              <div className="flex items-center gap-3 border-l-2 border-ok py-1 pl-3">
                 <p className="flex-1 text-sm">
                   La <b>{suggestion.queue.name}</b> aștepți ~{suggestion.wait_min} min
                   <span className="text-ok"> (−{suggestion.saves_min} min)</span>
                 </p>
-                <button onClick={() => goTo(suggestion.queue.id)} className="min-h-11 shrink-0 rounded-xl bg-ok px-3 text-sm font-semibold text-bg">Arată pe hartă</button>
+                <button type="button" onClick={() => goTo(suggestion.queue.id)} className="min-h-11 shrink-0 rounded-lg border border-line px-3 text-sm font-semibold hover:bg-surface-2">Arată pe hartă</button>
               </div>
             )}
             {tap ? (
@@ -202,7 +244,7 @@ export default function MapScreen() {
                 {myPos?.queue_id === selected.id ? 'Mută-mă aici' : 'Sunt aici'}
               </Button>
             ) : (
-              <p className="rounded-xl bg-surface-2 p-3 text-center text-sm text-muted">Când ajungi acolo, atinge coada pe hartă și apasă „Sunt aici”.</p>
+              <p className="text-sm text-muted">Când ajungi acolo, atinge coada pe hartă și apasă „Sunt aici”.</p>
             )}
           </div>
         )}
