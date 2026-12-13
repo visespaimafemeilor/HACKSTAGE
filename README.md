@@ -11,7 +11,7 @@ vă faceți prieteni, iar apoi jucați quiz-uri muzicale în echipă sau 1 vs 1,
 | | |
 |---|---|
 | **Categoria** | Evenimente live mai reușite · mai multă implicare a fanilor |
-| **Echipa** | Laura · Nicolae Bianca · VisVegetal |
+| **Echipa** | Laura Visenica· Nicolae Bianca · Maria Niculae |
 | **Stare** | Prototip funcțional, online, pe server real (nu machetă) |
 
 ---
